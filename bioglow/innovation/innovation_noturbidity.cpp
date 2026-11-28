@@ -2,22 +2,15 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <GravityTDS.h>
-#include <Servo.h>
 
 const int TEMP_PIN = 2;
 const int TURBIDITY_PIN = A3;
 const int TDS_PIN = A4;
-const int SERVO1_PIN = 9;
-const int SERVO2_PIN = 10;
+const int DIRTY_MOTOR_PIN = 9;
+const int CLEAN_MOTOR_PIN = 10;
 
-Servo dirty;
-Servo clean;
-
-const int GATE_SEALED_ANGLE = 90;
-const int GATE_OPEN_ANGLE = 0;
-
-int dirtyCommandedAngle = -1;
-int cleanCommandedAngle = -1;
+bool dirtyMotorOn = false;
+bool cleanMotorOn = false;
 
 const int ADC_BITS = 14;
 const float VREF = 5.0;
@@ -119,29 +112,25 @@ Status getStatus(bool turbidityValid, bool tdsValid) {
   return rememberedBad ? UNKNOWN_BAD : UNKNOWN_GOOD;
 }
 
-void setGateAngle(Servo &gate, int &commandedAngle, int targetAngle) {
-  if (commandedAngle == targetAngle) return;
-
-  gate.write(targetAngle);
-  commandedAngle = targetAngle;
-}
-
-void updateGates(Status status) {
+void updateMotors(Status status) {
   if (status == BAD) {
-    setGateAngle(clean, cleanCommandedAngle, GATE_SEALED_ANGLE);
-    setGateAngle(dirty, dirtyCommandedAngle, GATE_OPEN_ANGLE);
+    digitalWrite(CLEAN_MOTOR_PIN, LOW);
+    digitalWrite(DIRTY_MOTOR_PIN, HIGH);
+    cleanMotorOn = false;
+    dirtyMotorOn = true;
   } else {
-    setGateAngle(dirty, dirtyCommandedAngle, GATE_SEALED_ANGLE);
-    setGateAngle(clean, cleanCommandedAngle, GATE_OPEN_ANGLE);
+    digitalWrite(DIRTY_MOTOR_PIN, LOW);
+    digitalWrite(CLEAN_MOTOR_PIN, HIGH);
+    dirtyMotorOn = false;
+    cleanMotorOn = true;
   }
 }
 
-void printGateCommands() {
+void printMotorCommands() {
   Serial.print("Dirty: ");
-  Serial.print(dirtyCommandedAngle);
-  Serial.print(" deg | Clean: ");
-  Serial.print(cleanCommandedAngle);
-  Serial.println(" deg");
+  Serial.print(dirtyMotorOn ? "ON" : "OFF");
+  Serial.print(" | Clean: ");
+  Serial.println(cleanMotorOn ? "ON" : "OFF");
 }
 
 void printReadings(float temp, float ppm, float ntu, float voltage, Status status) {
@@ -168,18 +157,20 @@ void printReadings(float temp, float ppm, float ntu, float voltage, Status statu
   else Serial.print("UNKNOWN");
 
   Serial.print(" | ");
-  printGateCommands();
+  printMotorCommands();
 }
 
 void setup() {
   Serial.begin(115200);
 
-  dirty.attach(SERVO1_PIN);
-  clean.attach(SERVO2_PIN);
-  updateGates(GOOD);
+  digitalWrite(DIRTY_MOTOR_PIN, LOW);
+  digitalWrite(CLEAN_MOTOR_PIN, LOW);
+  pinMode(DIRTY_MOTOR_PIN, OUTPUT);
+  pinMode(CLEAN_MOTOR_PIN, OUTPUT);
+  updateMotors(GOOD);
 
-  Serial.print("Startup gate commands | ");
-  printGateCommands();
+  Serial.print("Startup motor commands | ");
+  printMotorCommands();
 
   analogReadResolution(ADC_BITS);
   probe.begin();
@@ -219,6 +210,6 @@ void loop() {
   tdsRemembered = tdsRemembered || tdsValid;
 
   Status status = getStatus(turbidityValid, tdsValid);
-  updateGates(status);
+  updateMotors(status);
   printReadings(temp, ppm, 5, voltage, status);
 }
