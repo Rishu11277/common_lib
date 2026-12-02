@@ -1,3 +1,5 @@
+"""SPIKE Prime robot controls. GitHub syncs this source into library_exporter.py."""
+
 from hub import light_matrix, motion_sensor, port, sound
 from math import isfinite
 import hub

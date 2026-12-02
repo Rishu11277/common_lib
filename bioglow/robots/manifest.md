@@ -6,11 +6,7 @@ Use this manifest when writing end-user robot programs that import and use the `
 
 Run `bioglow/robots/library_exporter.py` as a program on the SPIKE hub to install `Rockstar_lib.py`. In a mission program, import the class with `from Rockstar_lib import RW`, then call movement methods on your robot instance.
 
-After editing `Rockstar_lib.py`, rebuild the exporter on your computer from the repository root, then run the updated exporter on the hub.
-
-```sh
-python3 bioglow/robots/build_exporter.py
-```
+Edit `Rockstar_lib.py` and push your commit to GitHub. The **Sync library exporter** workflow rebuilds `library_exporter.py`, checks that it installs the exact source, and commits it to the same branch if the file changed. This works for commits made in the GitHub web editor, too. After the workflow finishes, use the exporter from that branch.
 
 ## COMPETITION MISSION SELECTORS
 

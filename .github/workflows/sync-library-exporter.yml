@@ -1,0 +1,49 @@
+name: Sync library exporter
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - bioglow/robots/Rockstar_lib.py
+      - bioglow/robots/build_exporter.py
+      - .github/workflows/sync-library-exporter.yml
+
+concurrency:
+  group: sync-library-exporter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Build, verify, and commit the exporter
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+            git reset --hard FETCH_HEAD
+            parent=$(git rev-parse HEAD)
+
+            python3 bioglow/robots/build_exporter.py
+            (cd bioglow/robots/tests && python3 -B -m unittest test_build_exporter test_mission_parity.HubExporterTests)
+            git add -- bioglow/robots/library_exporter.py
+            if git diff --cached --quiet; then
+              echo "The exporter is up to date."
+              exit 0
+            fi
+
+            git commit -m "Sync library_exporter.py with Rockstar_lib.py"
+            # Only publish this child commit if its parent is still the branch tip.
+            if git push --force-with-lease="$GITHUB_REF:$parent" origin "HEAD:$GITHUB_REF"; then
+              exit 0
+            fi
+            echo "Could not publish on attempt $attempt. Checking the branch again."
+          done
+          exit 1
