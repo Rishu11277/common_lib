@@ -40,17 +40,35 @@ class ValidationTests(HubTestCase):
             ("getSecondLightSensorOnLine", line), ("squareUpOnLine", line), ("pidBlackLineFollow", pid),
         ]:
             result = -1 if method.startswith("moveStraightUntilLine") else None
-            for value in (0, -1, 10001, 1.0, True):
+            # 0.02 cm/s² rounds to zero; 544.60 rounds above the motor's 10,000 limit.
+            invalid_rates = (0, -1, 0.02, 544.60, float("inf"), float("nan"), True, "27.25")
+            for value in invalid_rates:
                 with self.subTest(method=method, acceleration=value):
                     await self.assertRejected(method, args, {"acceleration": value}, result)
             if method in ("moveForward", "squareUpOnWall"):
-                with self.subTest(method=method, deceleration=0):
-                    await self.assertRejected(method, args, {"deceleration": 0})
-        self.robot.ACCELERATION = 20000
+                for value in invalid_rates:
+                    with self.subTest(method=method, deceleration=value):
+                        await self.assertRejected(method, args, {"deceleration": value})
+        self.robot.ACCELERATION = 544.60
         await self.assertRejected("moveForward", (1,), {})
-        await self.robot.moveForward(10, acceleration=1, deceleration=10000)
+        await self.robot.moveForward(10, acceleration=0.05, deceleration=544.55)
         self.assertEqual(self.pair.move_for_degrees.await_args.kwargs["acceleration"], 1)
         self.assertEqual(self.pair.move_for_degrees.await_args.kwargs["deceleration"], 10000)
+
+    async def test_rate_half_steps_round_up_before_motor_range_validation(self):
+        self.robot.WHEEL_CIRCUMFERENCE_IN_CENTIMETERS = 360
+        await self.assertRejected("moveForward", (1,), {"acceleration": 0.499})
+        await self.assertRejected("moveForward", (1,), {"deceleration": 10000.5})
+        await self.robot.moveForward(1, acceleration=0.5, deceleration=10000.49)
+        self.assertEqual(self.pair.move_for_degrees.await_args.kwargs["acceleration"], 1)
+        self.assertEqual(self.pair.move_for_degrees.await_args.kwargs["deceleration"], 10000)
+
+    async def test_invalid_wheel_circumference_rejects_rates_even_in_rotation_mode(self):
+        self.robot.CENTIMETERS = False
+        for circumference in (0, -1, float("nan"), float("inf"), True):
+            with self.subTest(circumference=circumference):
+                self.robot.WHEEL_CIRCUMFERENCE_IN_CENTIMETERS = circumference
+                await self.assertRejected("moveForward", (1,), {})
 
     async def test_unrepresentable_signed_speed_and_arc_geometry(self):
         for speed in (0.01, -0.01):

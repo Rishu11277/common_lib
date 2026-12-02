@@ -1,4 +1,4 @@
-"""Competition drives use centimeters, rounded to the nearest 0.05 cm."""
+"""Drive distances (cm) and acceleration and deceleration (cm/s²) are rounded to the nearest 0.05."""
 
 from hub import port
 import color
@@ -16,7 +16,7 @@ async def _runMission1(robot: RW) -> None:
     await robot.turn(-23.56, turnType="PIVOT")
     await robot.moveForward(57.85, velocityPercentage=100)
     await robot.arcTurn(8.8, 45, velocityPercentage=40)
-    await robot.moveForward(58.8, velocityPercentage=100, acceleration=10000, deceleration=4000)
+    await robot.moveForward(58.8, velocityPercentage=100, acceleration=544.55, deceleration=217.8)
 
 
 async def _runMission2(robot: RW) -> None:
@@ -24,7 +24,7 @@ async def _runMission2(robot: RW) -> None:
     await robot.proportionalTurn(40, velocityPercentage=25, turnType="PIVOT")
     await robot.moveStraightGyro(35.3, velocityPercentage=100)
     await motor.run_for_degrees(port.C, 980, 1000)
-    await robot.moveForward(-39.2, velocityPercentage=100, acceleration=10000, deceleration=4000)
+    await robot.moveForward(-39.2, velocityPercentage=100, acceleration=544.55, deceleration=217.8)
 
     # Lower the attachment while backing up to square against the wall.
     motor.run_for_degrees(port.C, -980, 1110)
@@ -35,9 +35,9 @@ async def _runMission3(robot: RW) -> None:
     # Mission 3 (Flip the Rock)
     motor.run_for_degrees(port.C, 2000, 1110)
     time.sleep(0.5)  # Give the attachment time to lift before driving forward.
-    await robot.moveForward(46.65, velocityPercentage=100, acceleration=5000, deceleration=1000)
+    await robot.moveForward(46.65, velocityPercentage=100, acceleration=272.25, deceleration=54.45)
     motor.run_for_degrees(port.C, -1800, 1110)
-    await robot.moveForward(-47.25, velocityPercentage=100, acceleration=10000, deceleration=4000)
+    await robot.moveForward(-47.25, velocityPercentage=100, acceleration=544.55, deceleration=217.8)
 
 
 async def runMission2and3(robot: RW) -> None:

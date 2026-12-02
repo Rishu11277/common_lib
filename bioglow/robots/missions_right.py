@@ -1,4 +1,4 @@
-"""Competition drives use centimeters, rounded to the nearest 0.05 cm."""
+"""Drive distances (cm) and acceleration and deceleration (cm/s²) are rounded to the nearest 0.05."""
 
 from hub import port
 import color
@@ -43,18 +43,18 @@ async def _runMission6(robot: RW, forwardRotations=0.51) -> None:
     await robot.moveStraightUntilLine(lineColor=color.BLACK, velocityPercentage=50)
     motor.run_for_degrees(port.C, 600, 1110)
     await robot.proportionalTurn(-85, velocityPercentage=20, turnType="SPIN")
-    await robot.moveStraightGyro(33.35, velocityPercentage=50, acceleration=400, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
+    await robot.moveStraightGyro(33.35, velocityPercentage=50, acceleration=21.8, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
     await robot.proportionalTurn(120, turnType="SPIN")
     time.sleep(0.25)
-    await robot.squareUpOnLine(lineColor=color.BLACK, velocityPercentage=15, acceleration=500)
+    await robot.squareUpOnLine(lineColor=color.BLACK, velocityPercentage=15, acceleration=27.25)
     await robot.moveForward(9.8, velocityPercentage=10)
-    await robot.squareUpOnLine(lineColor=color.BLACK, velocityPercentage=-15, acceleration=500)
+    await robot.squareUpOnLine(lineColor=color.BLACK, velocityPercentage=-15, acceleration=27.25)
 
 
 async def _runMission11(robot: RW) -> None:
     # Mission 11 (Window to the Past)
     await robot.proportionalTurn(83, velocityPercentage=25, turnType="SPIN")
-    await robot.moveStraightGyro(39.2, velocityPercentage=75, acceleration=400, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
+    await robot.moveStraightGyro(39.2, velocityPercentage=75, acceleration=21.8, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
     await robot.arcTurn(42, 40, velocityPercentage=50)
 
 
@@ -66,7 +66,7 @@ async def runMission7_6_11(robot: RW) -> None:
 
 async def runMission7Only(robot: RW) -> None:
     await _runMission7(robot)
-    await robot.moveForward(-68.6, velocityPercentage=100, acceleration=10000, deceleration=4000)
+    await robot.moveForward(-68.6, velocityPercentage=100, acceleration=544.55, deceleration=217.8)
 
 
 def _liftUnusedAttachment():
@@ -83,7 +83,7 @@ async def runMission6_11(robot: RW) -> None:
 
 async def runMission11Only(robot: RW) -> None:
     _liftUnusedAttachment()
-    await robot.moveStraightGyro(66.65, velocityPercentage=75, acceleration=400, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
+    await robot.moveStraightGyro(66.65, velocityPercentage=75, acceleration=21.8, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
     await robot.arcTurn(8, -175, velocityPercentage=50)
     await robot.moveStraightGyro(3.9, velocityPercentage=25)
     await robot.arcTurn(2, -25, velocityPercentage=25)
@@ -114,7 +114,7 @@ async def runMission15(robot: RW) -> None:
     # Mission 15 (Biocentric Architecture)
     await robot.moveStraightGyro(24.5, velocityPercentage=25)
     time.sleep(0.25)
-    await robot.moveStraightGyro(-34.3, velocityPercentage=60, acceleration=8000)
+    await robot.moveStraightGyro(-34.3, velocityPercentage=60, acceleration=435.65)
 
 
 _runMission15 = runMission15

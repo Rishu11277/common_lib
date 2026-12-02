@@ -2,6 +2,7 @@
 
 Run from the repository root: python3 -B -m unittest discover -s bioglow/robots/tests
 """
+import asyncio
 import sys
 import unittest
 from pathlib import Path
@@ -11,7 +12,7 @@ from unittest.mock import AsyncMock, Mock, call, create_autospec, patch
 from spike_test_support import COLOR, PORT, ROBOT_DIR, HubTestCase
 
 
-# Reference actions from the old missions, with distances in signed wheel rotations.
+# Reference actions use signed wheel rotations and motor acceleration in degrees/s².
 # Waiting for an attachment is distinct from starting it while continuing to drive.
 fast_stop = dict(velocityPercentage=100, acceleration=10000, deceleration=4000)
 gyro_approach = dict(acceleration=400, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
@@ -80,9 +81,14 @@ def mission_centimeters(rotations):
 
 def as_centimeter_action(action):
     name, args, kwargs = action
-    if name not in ("moveForward", "moveStraightGyro"):
-        return action
-    return getattr(call, name)(mission_centimeters(args[0]), *args[1:], **kwargs)
+    if name in ("moveForward", "moveStraightGyro"):
+        args = (mission_centimeters(args[0]), *args[1:])
+    # The competition scripts express physical rates on the same 0.05 grid as distances.
+    kwargs = dict(kwargs)
+    for rate in ("acceleration", "deceleration"):
+        if rate in kwargs:
+            kwargs[rate] = mission_centimeters(kwargs[rate] / 360)
+    return getattr(call, name)(*args, **kwargs)
 
 
 class MissionParityTests(HubTestCase):
@@ -150,6 +156,22 @@ class MissionParityTests(HubTestCase):
                 self.assertEqual(robot.moveStraightGyro.await_args_list, [
                     call(mission_centimeters(rotations), velocityPercentage=speed) for rotations, speed in drives
                 ])
+
+    async def test_rotation_mode_practice_routes_keep_their_motor_rates(self):
+        runs = [
+            (self.load_program("practice/felicity").runMission7_6_11, [(0.75, 400), (4, 400)]),
+            (self.load_program("practice/left_variants").runMission2and3, [(2.4, 1000), (-2.39, 10000)]),
+        ]
+        attachment_done = asyncio.get_running_loop().create_future()
+        attachment_done.set_result(self.motor.READY)
+        self.motor.run_for_degrees.return_value = attachment_done
+        for run, reference in runs:
+            with self.subTest(run=run.__name__):
+                robot = create_autospec(self.lib.RW, instance=True)
+                await run(robot)
+                rates = [(entry.args[0], entry.kwargs["acceleration"]) for entry in robot.moveStraightGyro.await_args_list
+                         if "acceleration" in entry.kwargs]
+                self.assertEqual(rates, [(distance, mission_centimeters(rate / 360)) for distance, rate in reference])
 
     async def test_default_distance_and_speed(self):
         robot = self.lib.RW(debug=False)

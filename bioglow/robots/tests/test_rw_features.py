@@ -36,7 +36,7 @@ class RobotFeatureTests(HubTestCase):
         self.pair.move_tank.side_effect = drive
         self.motor.relative_position.side_effect = lambda port: position
         self.gyro.tilt_angles.return_value = (-20, 0, 0)  # Two degrees of drift.
-        await self.robot.moveStraightGyro(-0.5, velocityPercentage=40, acceleration=700)
+        await self.robot.moveStraightGyro(-0.5, velocityPercentage=40, acceleration=38.1)
         self.motor.reset_relative_position.assert_called_once_with(self.port.D, 0)
         self.assertEqual(self.pair.move_tank.call_args_list, [
             call(1, -451, -437, acceleration=700),
@@ -109,7 +109,7 @@ class RobotFeatureTests(HubTestCase):
                     self.sensors.reflection.side_effect = lambda port: (30, 40, 60, 60)[abs(position) // 20]
                     await self.robot.pidBlackLineFollow(
                         direction * 0.15, self.port.F, 50, edge, proportionalCoef=0.1,
-                        integralCoef=0.05, derivativeCoef=0.2, velocityPercentage=20, acceleration=450,
+                        integralCoef=0.05, derivativeCoef=0.2, velocityPercentage=20, acceleration=24.5,
                     )
                     speeds = [(299, 144), (227, 216), (177, 266)]
                     if edge == self.robot.BLACK_LINE_LEFT_EDGE:
@@ -121,8 +121,54 @@ class RobotFeatureTests(HubTestCase):
 
     async def test_wall_uses_milliseconds_and_preserves_velocity_sign(self):
         await self.robot.squareUpOnWall()
-        await self.robot.squareUpOnWall(0.3, -25, acceleration=600, deceleration=700)
+        await self.robot.squareUpOnWall(0.3, -25, acceleration=32.65, deceleration=38.1)
         self.assertEqual(self.pair.move_for_time.await_args_list, [
             call(1, 1000, 0, velocity=1110, stop="brake", acceleration=1000, deceleration=1000),
             call(1, 300, 0, velocity=-277, stop="brake", acceleration=600, deceleration=700),
         ])
+
+    async def test_custom_wheel_uses_physical_rates_in_both_distance_modes(self):
+        for centimeters, distance in ((True, 36), (False, 1)):
+            with self.subTest(centimeters=centimeters):
+                robot = self.lib.RW(acceleration=4.64, deceleration=8.75, CENTIMETERS=centimeters, debug=False)
+                robot.WHEEL_CIRCUMFERENCE_IN_CENTIMETERS = 36  # 10 encoder degrees per cm.
+                await robot.moveForward(distance)
+                self.pair.move_for_degrees.assert_awaited_with(
+                    1, 360, 0, velocity=277, stop=self.motor.BRAKE, acceleration=46, deceleration=88,
+                )
+                settings = self.pair.move_for_degrees.await_args.kwargs
+                self.assertIs(type(settings["acceleration"]), int)
+                self.assertIs(type(settings["deceleration"]), int)
+
+        self.robot.WHEEL_CIRCUMFERENCE_IN_CENTIMETERS = 36
+        await self.robot.moveForward(1)
+        self.pair.move_for_degrees.assert_awaited_with(
+            1, 360, 0, velocity=277, stop=self.motor.BRAKE, acceleration=273, deceleration=545,
+        )
+        await self.robot.squareUpOnWall()
+        self.pair.move_for_time.assert_awaited_once_with(
+            1, 1000, 0, velocity=1110, stop=self.motor.BRAKE, acceleration=545, deceleration=545,
+        )
+
+    async def test_line_motions_convert_rates_for_all_motor_commands(self):
+        self.robot.WHEEL_CIRCUMFERENCE_IN_CENTIMETERS = 36
+        self.sensors.reflection.return_value = 12
+        async def until(predicate):
+            self.assertTrue(predicate())
+        self.runloop.until.side_effect = until
+        await self.robot.moveStraightUntilLine(self.color.BLACK, acceleration=20.02)
+        self.pair.move.assert_called_once_with(1, 0, velocity=277, acceleration=200)
+
+        await self.robot.getSecondLightSensorOnLine(self.color.BLACK, acceleration=24.39)
+        self.pair.move_tank.assert_called_once_with(1, 0, 277, acceleration=244)
+        self.pair.move_tank.reset_mock()
+        await self.robot.squareUpOnLine(self.color.BLACK, acceleration=17.89)
+        self.assertEqual(self.motor.run.call_args_list, [
+            call(self.port.C, -166, acceleration=179), call(self.port.D, 166, acceleration=179),
+        ])
+
+        # Two control updates before the left sensor reaches black.
+        self.gyro.tilt_angles.return_value = (0, 0, 0)
+        self.sensors.reflection.side_effect = [60, 60, 60, 60, 12]
+        await self.robot.moveStraightUntilLineGyro(self.color.BLACK, acceleration=14.61)
+        self.assertEqual(self.pair.move_tank.call_args_list, [call(1, 277, 277, acceleration=146)] * 2)

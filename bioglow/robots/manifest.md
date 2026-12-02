@@ -82,8 +82,8 @@ robot = RW(
     leftSensorPort=port.E,
     rightSensorPort=port.F,
     wheelBaseInCentimeters=8.8,
-    acceleration=500,
-    deceleration=1000,
+    acceleration=27.25,
+    deceleration=54.45,
     brakeStartPercentage=0.9,
     correctionMultiplier=-3.5,
     debug=True,
@@ -99,7 +99,7 @@ Every parameter is optional. The values above are the defaults.
 | `leftMotorPort`, `rightMotorPort` | Drive motor ports |
 | `leftSensorPort`, `rightSensorPort` | Light sensor ports used by line functions |
 | `wheelBaseInCentimeters` | Distance between the centers of the two tires |
-| `acceleration`, `deceleration` | Default acceleration and deceleration for movement |
+| `acceleration`, `deceleration` | Default acceleration and deceleration in cm/s² |
 | `brakeStartPercentage` | Fraction of a gyro move (0 to 1) after which braking starts |
 | `correctionMultiplier` | Gyro drift correction strength. Must be negative. Typical values are -1 to -5 |
 | `CENTIMETERS` | `True` uses centimeters for distance inputs and travel logs. `False` uses wheel rotations |
@@ -136,9 +136,13 @@ If input validation fails, the method prints the validation errors and returns b
 ## UNITS
 
 - **Velocity** is a percentage of `RW.WHEEL_MAX_VELOCITY`. Select a speed that produces at least one motor degree per second. Gyro and PID corrections respect the configured wheel-speed limit.
-- **Acceleration and deceleration** are whole numbers from 1 to 10,000 degrees per second squared.
+- **Acceleration and deceleration** use cm/s² in both distance modes. Normal movement defaults are 27.25 cm/s² acceleration and 54.45 cm/s² deceleration. Wall squaring defaults to 54.45 cm/s² for both.
 - **Travel distance** is in centimeters by default for `RW`. Set `CENTIMETERS=False` for a program that uses wheel rotations. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
 - **Turn degrees** are relative to the starting heading. The allowed range is -179 to 179, excluding 0. At positive speed, positive angles turn right and negative angles turn left. Passing a negative speed to `turn()` or `arcTurn()` reverses the heading change.
+
+With the standard wheels, settings in 0.05 cm/s² steps range from 0.05 to 544.55 cm/s². `RW` uses the configured wheel circumference to convert each rate to the nearest motor setting.
+
+To migrate a program, multiply its old acceleration or deceleration in °/s² by the wheel circumference in cm and divide by 360. With the standard wheel circumference of 19.6035381584 cm, 500 °/s² rounds to 27.25 cm/s². Run the updated `library_exporter.py` on the hub before running the converted mission and practice programs.
 
 ## MOVEMENT
 
@@ -158,7 +162,7 @@ await robot.moveForward(-39.2, velocityPercentage=50)
 Optional settings:
 
 ```python
-await robot.moveForward(distance, velocityPercentage, acceleration=500, deceleration=1000)
+await robot.moveForward(distance, velocityPercentage, acceleration=27.25, deceleration=54.45)
 ```
 
 | Input | Allowed values |
@@ -183,7 +187,7 @@ await robot.moveStraightGyro(-9.8, velocityPercentage=30)
 Optional settings:
 
 ```python
-await robot.moveStraightGyro(distance, velocityPercentage, acceleration=500, brakeStartPercentage=0.9, correctionMultiplier=-3.5)
+await robot.moveStraightGyro(distance, velocityPercentage, acceleration=27.25, brakeStartPercentage=0.9, correctionMultiplier=-3.5)
 ```
 
 | Input | Allowed values |
@@ -203,7 +207,7 @@ await robot.squareUpOnWall()
 Optional settings:
 
 ```python
-await robot.squareUpOnWall(seconds=1.0, velocityPercentage=100, acceleration=1000, deceleration=1000)
+await robot.squareUpOnWall(seconds=1.0, velocityPercentage=100, acceleration=54.45, deceleration=54.45)
 ```
 
 `seconds` must be greater than 0. `velocityPercentage` accepts -100 to 100, excluding 0. Use a negative value to back into a wall.
@@ -315,8 +319,8 @@ await robot.moveStraightUntilLineGyro(color.WHITE, bothSensorsOnLine=True)
 Optional settings:
 
 ```python
-await robot.moveStraightUntilLine(lineColor, bothSensorsOnLine=False, velocityPercentage=25, acceleration=500)
-await robot.moveStraightUntilLineGyro(lineColor, bothSensorsOnLine=False, velocityPercentage=25, acceleration=500, correctionMultiplier=-3.5)
+await robot.moveStraightUntilLine(lineColor, bothSensorsOnLine=False, velocityPercentage=25, acceleration=27.25)
+await robot.moveStraightUntilLineGyro(lineColor, bothSensorsOnLine=False, velocityPercentage=25, acceleration=27.25, correctionMultiplier=-3.5)
 ```
 
 - `bothSensorsOnLine=True` waits until both sensors see the line at the same time.
@@ -347,7 +351,7 @@ await robot.squareUpOnLine(color.WHITE, velocityPercentage=10)
 Optional settings:
 
 ```python
-await robot.squareUpOnLine(lineColor, velocityPercentage=15, acceleration=500)
+await robot.squareUpOnLine(lineColor, velocityPercentage=15, acceleration=27.25)
 ```
 
 `velocityPercentage` accepts -100 to 100, excluding 0. Default 15. Negative values drive backward. `acceleration` defaults to the value set on the `RW` instance.
@@ -379,7 +383,7 @@ await robot.pidBlackLineFollow(
     integralCoef=0.0,
     derivativeCoef=0.0,
     velocityPercentage=10,
-    acceleration=500,
+    acceleration=27.25,
 )
 ```
 

@@ -23,14 +23,14 @@ async def _runMission6(robot):
                                    proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
     await robot.proportionalTurn(-85, "SPIN", velocityPercentage=25)
     await robot.moveForward(-0.75, velocityPercentage=10)
-    await robot.moveStraightGyro(0.75, velocityPercentage=50, acceleration=400,
+    await robot.moveStraightGyro(0.75, velocityPercentage=50, acceleration=21.8,
                                  brakeStartPercentage=0.8, correctionMultiplier=-3.5)
 
 
 async def _runMission11(robot):
     # Window to the Past
     await robot.proportionalTurn(-95, "SPIN", velocityPercentage=25)
-    await robot.moveStraightGyro(4, velocityPercentage=75, acceleration=400,
+    await robot.moveStraightGyro(4, velocityPercentage=75, acceleration=21.8,
                                  brakeStartPercentage=0.8, correctionMultiplier=-3.5)
 
 

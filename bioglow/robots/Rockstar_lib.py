@@ -21,6 +21,7 @@ class RW:
     LOOP_DELAY_MS = 10
     PID_LOOP_DELAY_MS = 0
     MAX_VELOCITY_PERCENTAGE = 100
+    _MAX_MOTOR_ACCELERATION = 10000  # SPIKE firmware limit in degrees/s^2
     MAX_TURN_DEGREES = 179
 
     TURN_TYPES = ("PIVOT", "SPIN")
@@ -39,8 +40,8 @@ class RW:
         "SQUARE_UP_LINE_VELOCITY": 15,
         "WALL_SECONDS": 1.0,
         "WALL_VELOCITY": 100,
-        "WALL_ACCELERATION": 1000,
-        "WALL_DECELERATION": 1000,
+        "WALL_ACCELERATION": 54.45,
+        "WALL_DECELERATION": 54.45,
         "PID_P": 0.15,
         "PID_I": 0.0,
         "PID_D": 0.0,
@@ -51,7 +52,7 @@ class RW:
     LINE_COLOR_NAMES = {color.BLACK: "Black", color.WHITE: "White"}
 
     def __init__(self, robot="Misty", leftMotorPort=port.A, rightMotorPort=port.B, leftSensorPort=port.E, rightSensorPort=port.F,
-                 wheelBaseInCentimeters=8.8, acceleration=500, deceleration=1000, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=True):
+                 wheelBaseInCentimeters=8.8, acceleration=27.25, deceleration=54.45, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=True):
         self.ROBOT_NAME = robot
         self.PORTS = {"LEFT_MOTOR": leftMotorPort, "RIGHT_MOTOR": rightMotorPort, "LEFT_SENSOR": leftSensorPort, "RIGHT_SENSOR": rightSensorPort}
         self.LIGHT_REFLECTIONS = dict(self.LIGHT_REFLECTIONS)
@@ -165,9 +166,30 @@ class RW:
             return None
         return self.__checkRange("Velocity", velocityPercentage, 1, self.MAX_VELOCITY_PERCENTAGE)
 
-    def __checkAcceleration(self, name, value):
-        if type(value) is not int or not 1 <= value <= 10000:
-            return name + " must be an integer from 1 to 10000, got " + str(value)
+    def __motorAcceleration(self, name, value, errors):
+        """Convert wheel acceleration in cm/s^2 to the nearest motor degree/s^2."""
+        circumference = self.WHEEL_CIRCUMFERENCE_IN_CENTIMETERS
+        if not self.__isNumber(circumference) or circumference <= 0:
+            errors.append("Wheel circumference must be a positive finite number in cm")
+            return None
+        if not self.__isNumber(value) or value <= 0:
+            errors.append(name + " must be a positive finite number in cm/s^2")
+            return None
+
+        try:
+            motorRate = value / circumference * self.DEGREES_PER_ROTATION
+        except OverflowError:
+            motorRate = float("inf")
+        if 0.5 <= motorRate < self._MAX_MOTOR_ACCELERATION + 0.5:
+            return int(motorRate + 0.5)
+        cmPerDegree = circumference / self.DEGREES_PER_ROTATION
+        if motorRate < 0.5:
+            errors.append(name + " is too small to move this wheel. Use "
+                          + str(cmPerDegree) + " cm/s^2 for the lowest motor setting.")
+        else:
+            errors.append(name + " exceeds the motor limit for this wheel. Use "
+                          + str(self._MAX_MOTOR_ACCELERATION * cmPerDegree) + " cm/s^2 for the highest setting.")
+        return None
 
     def __checkDegrees(self, degrees):
         return self.__checkNotZero("Degrees", degrees, self.MAX_TURN_DEGREES)
@@ -196,11 +218,11 @@ class RW:
         limit = 2 * self.WHEEL_MAX_VELOCITY
         return int(min(max(self.__yaw() * multiplier, -limit), limit))
 
-    def __driveCorrected(self, velocity, correction, acceleration):
+    def __driveCorrected(self, velocity, correction, motorAcceleration):
         limit = self.WHEEL_MAX_VELOCITY
         left = int(min(max(velocity + correction, -limit), limit))
         right = int(min(max(velocity - correction, -limit), limit))
-        motor_pair.move_tank(motor_pair.PAIR_1, left, right, acceleration=acceleration)
+        motor_pair.move_tank(motor_pair.PAIR_1, left, right, acceleration=motorAcceleration)
 
     async def __resetYaw(self):
         motion_sensor.reset_yaw(0)
@@ -367,15 +389,15 @@ class RW:
         inputs = [
             (distanceLabel, rotations),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
-            ("Deceleration", deceleration),
+            ("Acceleration (cm/s^2)", acceleration),
+            ("Deceleration (cm/s^2)", deceleration),
         ]
         errors = self.__findErrors(
             self.__checkNotZero(distanceLabel, rotations),
             self.__checkVelocity(velocityPercentage),
-            self.__checkAcceleration("Acceleration", acceleration),
-            self.__checkAcceleration("Deceleration", deceleration),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
+        motorDeceleration = self.__motorAcceleration("Deceleration", deceleration, errors)
         if errors:
             self.__printErrors("Move Forward", inputs, errors, callStartTime)
             return
@@ -387,7 +409,7 @@ class RW:
             status = await motor_pair.move_for_degrees(
                 motor_pair.PAIR_1, int(rotations * self.DEGREES_PER_ROTATION), 0,
                 velocity=int(self.__percentageToUnits(velocityPercentage)), stop=motor.BRAKE,
-                acceleration=acceleration, deceleration=deceleration,
+                acceleration=motorAcceleration, deceleration=motorDeceleration,
             )
         except BaseException:
             motor_pair.stop(motor_pair.PAIR_1)
@@ -407,17 +429,17 @@ class RW:
         inputs = [
             (distanceLabel, rotations),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
+            ("Acceleration (cm/s^2)", acceleration),
             ("Brake Start", brakeStartPercentage),
             ("Correction Multiplier", correctionMultiplier),
         ]
         errors = self.__findErrors(
             self.__checkNotZero(distanceLabel, rotations),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
-            self.__checkAcceleration("Acceleration", acceleration),
             self.__checkRange("Brake start", brakeStartPercentage, 0, 1),
             self.__checkBelow("Correction multiplier", correctionMultiplier, 0),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
         if errors:
             self.__printErrors("Move Straight (Gyro)", inputs, errors, callStartTime)
             return
@@ -436,11 +458,11 @@ class RW:
         try:
             while direction * motor.relative_position(rightPort) < direction * degrees:
                 correction = self.__gyroCorrection(correctionMultiplier)
-                deceleration = 0
+                speedReduction = 0
                 degreesTraveled = motor.relative_position(rightPort)
                 if direction * degreesTraveled > direction * brakeStartDistance:
-                    deceleration = direction * min(abs(velocity) * degreesTraveled/degrees, abs(velocity) - endSpeed)
-                self.__driveCorrected(velocity - int(deceleration), correction, acceleration)
+                    speedReduction = direction * min(abs(velocity) * degreesTraveled/degrees, abs(velocity) - endSpeed)
+                self.__driveCorrected(velocity - int(speedReduction), correction, motorAcceleration)
                 await runloop.sleep_ms(0)
         finally:
             motor_pair.stop(motor_pair.PAIR_1)
@@ -456,15 +478,15 @@ class RW:
         inputs = [
             ("Seconds", seconds),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
-            ("Deceleration", deceleration),
+            ("Acceleration (cm/s^2)", acceleration),
+            ("Deceleration (cm/s^2)", deceleration),
         ]
         errors = self.__findErrors(
             self.__checkAbove("Seconds", seconds, 0),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
-            self.__checkAcceleration("Acceleration", acceleration),
-            self.__checkAcceleration("Deceleration", deceleration),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
+        motorDeceleration = self.__motorAcceleration("Deceleration", deceleration, errors)
         if errors:
             self.__printErrors("Square Up On Wall", inputs, errors, callStartTime)
             return
@@ -473,7 +495,7 @@ class RW:
         try:
             status = await motor_pair.move_for_time(
                 motor_pair.PAIR_1, int(seconds * 1000), 0, velocity=int(self.__percentageToUnits(velocityPercentage)),
-                stop=motor.BRAKE, acceleration=acceleration, deceleration=deceleration,
+                stop=motor.BRAKE, acceleration=motorAcceleration, deceleration=motorDeceleration,
             )
         except BaseException:
             motor_pair.stop(motor_pair.PAIR_1)
@@ -494,14 +516,14 @@ class RW:
             ("Left Sensor", self.__portName(leftPort)),
             ("Right Sensor", self.__portName(rightPort)),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
+            ("Acceleration (cm/s^2)", acceleration),
         ]
 
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
-            self.__checkAcceleration("Acceleration", acceleration),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
         if errors:
             self.__printErrors("Move Straight Until Line", inputs, errors, callStartTime)
             return -1
@@ -514,7 +536,7 @@ class RW:
             return triggeredSensorPort is not None
 
         try:
-            motor_pair.move(motor_pair.PAIR_1, 0, velocity=int(self.__percentageToUnits(velocityPercentage)), acceleration=acceleration)
+            motor_pair.move(motor_pair.PAIR_1, 0, velocity=int(self.__percentageToUnits(velocityPercentage)), acceleration=motorAcceleration)
             await runloop.until(foundLine)
         finally:
             motor_pair.stop(motor_pair.PAIR_1)
@@ -535,15 +557,15 @@ class RW:
             ("Left Sensor", self.__portName(leftPort)),
             ("Right Sensor", self.__portName(rightPort)),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
+            ("Acceleration (cm/s^2)", acceleration),
             ("Correction Multiplier", correctionMultiplier),
         ]
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
-            self.__checkAcceleration("Acceleration", acceleration),
             self.__checkBelow("Correction multiplier", correctionMultiplier, 0),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
         if errors:
             self.__printErrors("Move Straight Until Line (Gyro)", inputs, errors, callStartTime)
             return -1
@@ -559,7 +581,7 @@ class RW:
                 if triggeredSensorPort is not None:
                     break
                 correction = self.__gyroCorrection(correctionMultiplier)
-                self.__driveCorrected(velocity, correction, acceleration)
+                self.__driveCorrected(velocity, correction, motorAcceleration)
                 await runloop.sleep_ms(self.LOOP_DELAY_MS)
         finally:
             motor_pair.stop(motor_pair.PAIR_1)
@@ -577,12 +599,12 @@ class RW:
         callStartTime = time.ticks_ms()
         inputs = [("Line Color", self.__colorName(lineColor)), ("Velocity", velocityPercentage),
                   ("Left Sensor", self.__portName(leftPort)), ("Right Sensor", self.__portName(rightPort)),
-                  ("Acceleration", acceleration)]
+                  ("Acceleration (cm/s^2)", acceleration)]
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
-            self.__checkAcceleration("Acceleration", acceleration),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
         if errors:
             self.__printErrors("Get Second Light Sensor On Line", inputs, errors, callStartTime)
             return
@@ -591,10 +613,10 @@ class RW:
         try:
             if self.__onLine(leftPort, lineColor):
                 movingSensor = rightPort
-                motor_pair.move_tank(motor_pair.PAIR_1, 0, velocity, acceleration=acceleration)
+                motor_pair.move_tank(motor_pair.PAIR_1, 0, velocity, acceleration=motorAcceleration)
             else:
                 movingSensor = leftPort
-                motor_pair.move_tank(motor_pair.PAIR_1, velocity, 0, acceleration=acceleration)
+                motor_pair.move_tank(motor_pair.PAIR_1, velocity, 0, acceleration=motorAcceleration)
             await runloop.until(lambda: self.__onLine(movingSensor, lineColor))
         finally:
             motor_pair.stop(motor_pair.PAIR_1)
@@ -612,14 +634,14 @@ class RW:
             ("Left Sensor", self.__portName(leftPort)),
             ("Right Sensor", self.__portName(rightPort)),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
+            ("Acceleration (cm/s^2)", acceleration),
         ]
 
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
-            self.__checkAcceleration("Acceleration", acceleration),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
         if errors:
             self.__printErrors("Square Up On Line", inputs, errors, callStartTime)
             return
@@ -627,8 +649,8 @@ class RW:
         velocity = self.__percentageToUnits(velocityPercentage)
         leftMotor, rightMotor = self.PORTS["LEFT_MOTOR"], self.PORTS["RIGHT_MOTOR"]
         try:
-            motor.run(leftMotor, int(-velocity), acceleration=acceleration)
-            motor.run(rightMotor, int(velocity), acceleration=acceleration)
+            motor.run(leftMotor, int(-velocity), acceleration=motorAcceleration)
+            motor.run(rightMotor, int(velocity), acceleration=motorAcceleration)
             leftSensorFoundLine = False
             rightSensorFoundLine = False
             while not leftSensorFoundLine or not rightSensorFoundLine:
@@ -667,18 +689,18 @@ class RW:
             ("I", integralCoef),
             ("D", derivativeCoef),
             ("Velocity", velocityPercentage),
-            ("Acceleration", acceleration),
+            ("Acceleration (cm/s^2)", acceleration),
         ]
         errors = self.__findErrors(
             self.__checkNotZero(distanceLabel, rotations),
             self.__checkVelocity(velocityPercentage),
-            self.__checkAcceleration("Acceleration", acceleration),
             self.__checkRange("P", proportionalCoef),
             self.__checkRange("I", integralCoef),
             self.__checkRange("D", derivativeCoef),
             self.__checkRange("Midpoint reflection", midPointReflectionPercentage, 0, 100),
             self.__checkOneOf("Edge", edgeToFollow, (self.BLACK_LINE_LEFT_EDGE, self.BLACK_LINE_RIGHT_EDGE)),
         )
+        motorAcceleration = self.__motorAcceleration("Acceleration", acceleration, errors)
         if errors:
             self.__printErrors("PID Black Line Follow", inputs, errors, callStartTime)
             return
@@ -705,7 +727,7 @@ class RW:
 
                 if edgeToFollow == self.BLACK_LINE_LEFT_EDGE:
                     turnCorrectionAmount = -turnCorrectionAmount
-                self.__driveCorrected(velocity, turnCorrectionAmount, acceleration)
+                self.__driveCorrected(velocity, turnCorrectionAmount, motorAcceleration)
                 await runloop.sleep_ms(self.PID_LOOP_DELAY_MS)
         finally:
             motor_pair.stop(motor_pair.PAIR_1)
