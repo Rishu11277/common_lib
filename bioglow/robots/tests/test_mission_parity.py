@@ -22,7 +22,7 @@ gyro_approach = dict(acceleration=400, brakeStartPercentage=0.8, correctionMulti
 mission1 = [
     call.moveForward(4.76, velocityPercentage=100), call.moveForward(-2.2, velocityPercentage=100),
     call.turn(-23.56, turnType="PIVOT"), call.moveForward(2.95, velocityPercentage=100),
-    call.arcTurn(8.8, 45, velocityPercentage=37.4), call.moveForward(3, **fast_stop),
+    call.arcTurn(8.8, 45, velocityPercentage=40), call.moveForward(3, **fast_stop),
 ]
 mission2 = [
     call.proportionalTurn(40, velocityPercentage=25, turnType="PIVOT"),
@@ -207,7 +207,7 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
         robot = self.lib.RW(debug=False)
 
         async def check_heading(reached_target):
-            self.pair.move.assert_called_once_with(1, 33, velocity=415)
+            self.pair.move.assert_called_once_with(1, 33, velocity=444)
             self.hub.motion_sensor.tilt_angles.return_value = (-449, 0, 0)
             self.assertFalse(reached_target())
             self.pair.stop.assert_not_called()
@@ -215,7 +215,7 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(reached_target())
 
         self.runloop.until.side_effect = check_heading
-        await robot.arcTurn(8.8, 45, velocityPercentage=37.4)
+        await robot.arcTurn(8.8, 45, velocityPercentage=40)
         self.hub.motion_sensor.reset_yaw.assert_called_once_with(0)
         self.runloop.until.assert_awaited_once()
         self.pair.stop.assert_called_once_with(1)

@@ -227,7 +227,7 @@ await robot.arcTurn(radiusInCm, degrees)
 Examples:
 
 ```python
-await robot.arcTurn(8.8, 45, velocityPercentage=37.4)  # Mission 1 (Drone Survey)
+await robot.arcTurn(8.8, 45, velocityPercentage=40)  # Mission 1 (Drone Survey)
 await robot.arcTurn(20, 90)
 await robot.arcTurn(20, -90, velocityPercentage=30)
 await robot.arcTurn(42, 85, velocityPercentage=-50)
