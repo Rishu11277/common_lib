@@ -255,7 +255,7 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HubExporterTests(unittest.TestCase):
-    def test_repeat_install_writes_current_modules(self):
+    def test_repeat_install_writes_only_the_robot_library(self):
         script = (ROBOT_DIR / "library_exporter.py").read_text()
         with TemporaryDirectory() as directory:
             flash = Path(directory)
@@ -267,6 +267,7 @@ class HubExporterTests(unittest.TestCase):
             with patch.dict(sys.modules, os=hub_os):
                 for _ in range(2):
                     exec(script, {"open": open_flash, "print": Mock()})
-                    for name in ("Rockstar_lib.py", "Combined.py"):
-                        self.assertEqual((flash / name).read_bytes(), (ROBOT_DIR / name).read_bytes())
+                    self.assertEqual([file.name for file in flash.iterdir()], ["Rockstar_lib.py"])
+                    self.assertEqual((flash / "Rockstar_lib.py").read_bytes(),
+                                     (ROBOT_DIR / "Rockstar_lib.py").read_bytes())
             hub_os.chdir.assert_called_with("/flash")

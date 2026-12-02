@@ -4,9 +4,9 @@ Use this manifest when writing end-user robot programs that import and use the `
 
 ## INSTALL ON THE HUB
 
-Run `bioglow/robots/library_exporter.py` as a program on the SPIKE hub to install both modules. The refactored missions import `Rockstar_lib`. Existing programs can keep `import Combined as RW` and use the original function names and keyword arguments.
+Run `bioglow/robots/library_exporter.py` as a program on the SPIKE hub to install `Rockstar_lib.py`. In a mission program, import the class with `from Rockstar_lib import RW`, then call movement methods on your robot instance.
 
-After editing `Rockstar_lib.py` or `Combined.py`, rebuild the exporter on your computer from the repository root, then run the updated exporter on the hub.
+After editing `Rockstar_lib.py`, rebuild the exporter on your computer from the repository root, then run the updated exporter on the hub.
 
 ```sh
 python3 bioglow/robots/build_exporter.py
@@ -119,7 +119,7 @@ If input validation fails, the method prints the validation errors and returns b
 ## UNITS
 
 - **Velocity** is a percentage of `RW.WHEEL_MAX_VELOCITY`.
-- **Travel distance** is in centimeters by default for `RW`. Set `CENTIMETERS=False` for a program that uses wheel rotations. The legacy `Combined` movement and PID functions take travel distances in wheel rotations. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
+- **Travel distance** is in centimeters by default for `RW`. Set `CENTIMETERS=False` for a program that uses wheel rotations. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
 - **Turn degrees** are relative to the starting heading. The allowed range is -179 to 179, excluding 0. At positive speed, positive angles turn right and negative angles turn left. Passing a negative speed to `turn()` or `arcTurn()` reverses the heading change.
 
 ## MOVEMENT
@@ -240,7 +240,7 @@ await robot.arcTurn(42, 85, velocityPercentage=-50)
 
 Mission 1 uses an 8.8 cm centerline radius. With an 8.8 cm wheel track, the target radii are 13.2 cm for the outer wheel and 4.4 cm for the inner wheel. The arc helper sends steering 33, the closest whole-number setting for the original 3:1 speed ratio. [SPIKE steering measurements, section 3.6](https://doi.org/10.3390/robotics14100145)
 
-The angle sets the steering direction, and the arc finishes when the magnitude of the gyro angle reaches the target. Reversing velocity keeps the steering value and reverses the heading change. [Original arc implementation](https://github.com/byronrockstars/common_lib/blob/9d53bfa4bc552cded03894c0fde8bee9ae463121/edu/byron/bioglow/Combined.py#L43)
+The angle sets the steering direction, and the arc finishes when the magnitude of the gyro angle reaches the target. Reversing velocity keeps the steering value and reverses the heading change. [Original arc implementation](https://github.com/byronrockstars/common_lib/blob/9d53bfa4bc552cded03894c0fde8bee9ae463121/edu/byron/bioglow/rockstar_lib.py#L84)
 
 Proportional turn that slows down near the target for better accuracy:
 
@@ -387,7 +387,7 @@ Example:
 RW.LIGHT_REFLECTIONS["BLACK"] = 20
 ```
 
-The right-home menu stores a calibrated threshold on its own `RW` instance. Other instances keep their own calibration or the class default. Programs using `import Combined as RW` can still assign `RW.BLACK_LINE_LIGHT_REFLECTION = 20` to set the black threshold for subsequent legacy line calls.
+The right-home menu stores a calibrated threshold on its own `RW` instance. Other instances keep their own calibration or the class default.
 
 ## COMPLETION SOUND
 
