@@ -15,7 +15,7 @@ ROBOT_DIR = Path(__file__).resolve().parents[1]
 PORT = SimpleNamespace(**dict(zip("ABCDEF", range(6))))
 COLOR = SimpleNamespace(**{name: name for name in "BLACK WHITE GREEN AZURE ORANGE MAGENTA YELLOW PURPLE".split()})
 
-# Expected actions at the robot API boundary. Distances are signed wheel rotations.
+# Reference actions from the old missions, with distances in signed wheel rotations.
 # Waiting for an attachment is distinct from starting it while continuing to drive.
 fast_stop = dict(velocityPercentage=100, acceleration=10000, deceleration=4000)
 gyro_approach = dict(acceleration=400, brakeStartPercentage=0.8, correctionMultiplier=-3.5)
@@ -77,6 +77,18 @@ mission11_rerun = [
 ]
 
 
+def mission_centimeters(rotations):
+    # One rotation is 19.6035381584 cm. There are twenty 0.05 cm steps per cm.
+    return round(rotations * 19.6035381584 * 20) / 20
+
+
+def as_centimeter_action(action):
+    name, args, kwargs = action
+    if name not in ("moveForward", "moveStraightGyro"):
+        return action
+    return getattr(call, name)(mission_centimeters(args[0]), *args[1:], **kwargs)
+
+
 class MissionParityTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         # Import the hub programs without starting their button loops.
@@ -101,7 +113,7 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(program, "selectMission", select):
             await program.main()
         robot, routes, _ = select.await_args.args
-        self.assertFalse(robot.CENTIMETERS)
+        self.assertTrue(robot.CENTIMETERS)
         self.assertEqual(select.await_args.kwargs.get("calibrate", False), calibrate)
         self.assertEqual(len(routes), len(expected))
 
@@ -124,7 +136,7 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
 
                 self.motor.run_for_degrees.return_value = Attachment()
                 await route(trace)
-                self.assertEqual(trace.mock_calls, actions)
+                self.assertEqual(trace.mock_calls, [as_centimeter_action(action) for action in actions])
                 for action in {entry[0] for entry in actions}:
                     method = getattr(trace, action)
                     if isinstance(method, AsyncMock):
@@ -142,19 +154,43 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
             mission7 + [call.moveForward(-3.5, **fast_stop)], mission6_11_rerun, mission11_rerun, None,
         ], calibrate=True)
 
+    async def test_saved_mission7_alternatives(self):
+        # These routes are available for practice outside the competition menu.
+        alternatives = [
+            (self.right._runMission7Old, [(3.5, 30), (0.03, 5), (-0.6, 10)]),
+            (self.right._runMission7Alt, [(4.02, 30), (-0.7, 10)]),
+        ]
+        for route, drives in alternatives:
+            with self.subTest(route=route.__name__):
+                robot = create_autospec(self.lib.RW, instance=True)
+                await route(robot)
+                self.assertEqual(robot.moveStraightGyro.await_args_list, [
+                    call(mission_centimeters(rotations), velocityPercentage=speed) for rotations, speed in drives
+                ])
+
     async def test_default_distance_and_speed(self):
         robot = self.lib.RW(debug=False)
-        await robot.moveForward(1.5)
+        await robot.moveForward(29.4)  # Rounded centimeter target for 1.5 rotations.
         self.pair.move_for_degrees.assert_awaited_once_with(
-            1, 540, 0, velocity=277, stop="brake", acceleration=500, deceleration=1000,
+            1, 539, 0, velocity=277, stop="brake", acceleration=500, deceleration=1000,
+        )
+
+    async def test_explicit_rotation_mode(self):
+        robot = self.lib.RW(CENTIMETERS=False, debug=False)
+        await robot.moveForward(-1.5)
+        self.pair.move_for_degrees.assert_awaited_once_with(
+            1, -540, 0, velocity=277, stop="brake", acceleration=500, deceleration=1000,
         )
 
     async def test_default_gyro_speed(self):
         robot = self.lib.RW(debug=False)
         self.hub.motion_sensor.tilt_angles.return_value = (0, 0, 0)
-        self.motor.relative_position.side_effect = [0, 0, 360, 360]
-        await robot.moveStraightGyro(1)
-        self.pair.move_tank.assert_called_once_with(1, 277, 277, acceleration=500)
+        # 1.5 cm is just over 27 encoder degrees, so brake at 27 and finish at 28.
+        self.motor.relative_position.side_effect = [0, 0, 27, 27, 28, 28]
+        await robot.moveStraightGyro(1.5)
+        self.assertEqual(self.pair.move_tank.call_args_list, [
+            call(1, 277, 277, acceleration=500), call(1, 111, 111, acceleration=500),
+        ])
 
     async def test_default_turn_power(self):
         robot = self.lib.RW(debug=False)

@@ -52,7 +52,7 @@ class RW:
     LINE_COLOR_NAMES = {color.BLACK: "Black", color.WHITE: "White"}
 
     def __init__(self, robot="Misty", leftMotorPort=port.A, rightMotorPort=port.B, leftSensorPort=port.E, rightSensorPort=port.F,
-                 wheelBaseInCentimeters=8.8, acceleration=500, deceleration=1000, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=False):
+                 wheelBaseInCentimeters=8.8, acceleration=500, deceleration=1000, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=True):
         self.ROBOT_NAME = robot
         self.PORTS = {"LEFT_MOTOR": leftMotorPort, "RIGHT_MOTOR": rightMotorPort, "LEFT_SENSOR": leftSensorPort, "RIGHT_SENSOR": rightSensorPort}
         self.WHEEL_BASE_IN_CENTIMETERS = wheelBaseInCentimeters

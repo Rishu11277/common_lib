@@ -29,6 +29,8 @@ Run `missions_left.py` or `missions_right.py` for the corresponding home base. E
 
 Right-home calibration applies to the robot running that selector for the rest of the program. A newly started mission program uses the default black threshold of 25.
 
+The left and right competition routes express straight travel in centimeters. Each target is the original wheel rotation count multiplied by 19.6035381584 cm per rotation, rounded to the nearest 0.05 cm. For example, Mission 1’s 4.76-rotation opening drive is 93.30 cm. Arc radii stay in centimeters, turns use degrees, and attachment travel uses motor degrees.
+
 The team’s individual practice programs are in `practice/`. The archived `ZZZ_ML` contained conflicting startup routines. Its distinct alternatives are available as callable routes in `practice/left_variants.py`.
 
 To check the competition routes, defaults, calibration, and installer on a computer, run `python3 -B -m unittest discover -s bioglow/robots/tests -v` from the repository root.
@@ -68,7 +70,7 @@ robot = RW(
     brakeStartPercentage=0.9,
     correctionMultiplier=-3.5,
     debug=True,
-    CENTIMETERS=False,
+    CENTIMETERS=True,
 )
 ```
 
@@ -117,7 +119,7 @@ If input validation fails, the method prints the validation errors and returns b
 ## UNITS
 
 - **Velocity** is a percentage of `RW.WHEEL_MAX_VELOCITY`.
-- **Travel distance** is in wheel rotations by default. The competition wheels travel about 19.6 cm per rotation. Use `RW(CENTIMETERS=True)` for programs whose distances are in centimeters. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
+- **Travel distance** is in centimeters by default for `RW`. Set `CENTIMETERS=False` for a program that uses wheel rotations. The legacy `Combined` movement and PID functions take travel distances in wheel rotations. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
 - **Turn degrees** are relative to the starting heading. The allowed range is -179 to 179, excluding 0. At positive speed, positive angles turn right and negative angles turn left. Passing a negative speed to `turn()` or `arcTurn()` reverses the heading change.
 
 ## MOVEMENT
@@ -131,8 +133,8 @@ await robot.moveForward(distance)
 Examples:
 
 ```python
-await robot.moveForward(2, velocityPercentage=50)
-await robot.moveForward(-2, velocityPercentage=50)
+await robot.moveForward(39.2, velocityPercentage=50)
+await robot.moveForward(-39.2, velocityPercentage=50)
 ```
 
 Optional settings:
@@ -156,8 +158,8 @@ await robot.moveStraightGyro(distance)
 Examples:
 
 ```python
-await robot.moveStraightGyro(3, velocityPercentage=60)
-await robot.moveStraightGyro(-0.5, velocityPercentage=30)
+await robot.moveStraightGyro(58.8, velocityPercentage=60)
+await robot.moveStraightGyro(-9.8, velocityPercentage=30)
 ```
 
 Optional settings:
@@ -334,8 +336,8 @@ await robot.pidBlackLineFollow(distance, sensorPort, midPointReflectionPercentag
 Example:
 
 ```python
-await robot.pidBlackLineFollow(1.4, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
-await robot.pidBlackLineFollow(-1.4, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
+await robot.pidBlackLineFollow(27.45, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
+await robot.pidBlackLineFollow(-27.45, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
 ```
 
 Optional settings:
@@ -412,10 +414,10 @@ async def main():
     robot = RW(robot="Misty", leftMotorPort=port.A, rightMotorPort=port.B)
     robot.initializeRobot()
 
-    await robot.moveStraightGyro(2, velocityPercentage=50)
+    await robot.moveStraightGyro(39.2, velocityPercentage=50)
     await robot.proportionalTurn(90, "SPIN")
     await robot.moveStraightUntilLineGyro(color.BLACK)
-    await robot.moveForward(-1, velocityPercentage=40)
+    await robot.moveForward(-19.6, velocityPercentage=40)
 
 
 runloop.run(main())
@@ -426,7 +428,7 @@ runloop.run(main())
 All movement methods and `thatWasEasy()` are asynchronous. Call them with `await` from inside an `async` function.
 
 ```python
-await robot.moveForward(1, velocityPercentage=50)
+await robot.moveForward(19.6, velocityPercentage=50)
 ```
 
 Creating the robot with `RW(...)` is a normal call and does not use `await`.
