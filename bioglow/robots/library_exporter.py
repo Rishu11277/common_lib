@@ -51,10 +51,8 @@ class RW:
     MAX_VELOCITY_PERCENTAGE = 100
     MAX_TURN_DEGREES = 179
 
-    TURN_TYPES = ("PIVOT", "SPIN", "CAR")
-    PROPORTIONAL_TURN_TYPES = ("PIVOT", "SPIN")
-    CAR_TURN_WHEEL_RATIOS = {"OUTER": 0.75, "INNER": 0.25}
-    CAR_TURN_VELOCITY_DPS = 554
+    TURN_TYPES = ("PIVOT", "SPIN")
+    PROPORTIONAL_TURN_TYPES = TURN_TYPES
     PROPORTIONAL_TURN = {
         "PIVOT": {"MIN": 0.15, "MAX": 0.40, "DIVISOR": 40, "VELOCITY": 40},
         "SPIN":  {"MIN": 0.10, "MAX": 0.35, "DIVISOR": 60, "VELOCITY": 30},
@@ -205,14 +203,8 @@ class RW:
         return abs(self.__yaw()) >= abs(degrees)
 
     def __turnWheels(self, degrees, turnType, velocity):
-        outer = velocity
-        inner = 0
-        if turnType == "SPIN":
-            inner = -velocity
-        elif turnType == "CAR":
-            outer = int(velocity * self.CAR_TURN_WHEEL_RATIOS["OUTER"])
-            inner = int(velocity * self.CAR_TURN_WHEEL_RATIOS["INNER"])
-        left, right = (outer, inner) if degrees > 0 else (inner, outer)
+        inner = -velocity if turnType == "SPIN" else 0
+        left, right = (velocity, inner) if degrees > 0 else (inner, velocity)
         motor_pair.move_tank(motor_pair.PAIR_1, left, right)
 
     def __sensorPorts(self, leftPort, rightPort):
@@ -234,10 +226,7 @@ class RW:
 
     async def turn(self, degrees, velocityPercentage=None, turnType=None) -> None:
         turnType = self.DEFAULTS["TURN_TYPE"] if turnType is None else turnType
-        defaultCarSpeed = turnType == "CAR" and velocityPercentage is None
-        if defaultCarSpeed:
-            velocityPercentage = self.CAR_TURN_VELOCITY_DPS * 100 / self.WHEEL_MAX_VELOCITY
-        elif velocityPercentage is None:
+        if velocityPercentage is None:
             velocityPercentage = self.DEFAULTS["GENERAL_VELOCITY"]
         callStartTime = time.ticks_ms()
         inputs = [("Type", turnType), ("Degrees", degrees), ("Velocity", velocityPercentage)]
@@ -250,7 +239,7 @@ class RW:
         if errors:
             self.__printErrors("Turn", inputs, errors, callStartTime)
             return
-        velocity = self.CAR_TURN_VELOCITY_DPS if defaultCarSpeed else int(self.__percentageToUnits(velocityPercentage))
+        velocity = int(self.__percentageToUnits(velocityPercentage))
 
         motion_sensor.reset_yaw(0)
         time.sleep(self.YAW_RESET_DELAY)

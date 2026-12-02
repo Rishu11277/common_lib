@@ -110,7 +110,7 @@ If input validation fails, the method prints the validation errors and returns b
 [Type] BAD
 [Degrees] 200
 [Velocity] 150
-[Error] Turn type must be PIVOT or SPIN or CAR, got BAD
+[Error] Turn type must be PIVOT or SPIN, got BAD
 [Error] Degrees must be -179 to 179 and not 0, got 200
 [Error] Velocity magnitude must be 1 to 100, got 150
 [Time] 0.00
@@ -198,7 +198,7 @@ await robot.squareUpOnWall(seconds=0.8, velocityPercentage=-50)
 
 All turns use the gyro and reset the heading to 0 before turning.
 
-Pivot, spin, or car turn:
+Use a pivot or spin turn.
 
 ```python
 await robot.turn(degrees)
@@ -208,17 +208,15 @@ await robot.turn(degrees)
 |---|---|
 | `"PIVOT"` | One wheel moves, the other stays stopped |
 | `"SPIN"` | Both wheels move in opposite directions |
-| `"CAR"` | Outer wheel at 75% and inner wheel at 25% of the velocity |
 
 Examples:
 
 ```python
 await robot.turn(90, 30, "SPIN")
 await robot.turn(-45, 40, "PIVOT")
-await robot.turn(45, 50, "CAR")
 ```
 
-`turnType` defaults to `"PIVOT"`. Pivot and spin turns default to 25% velocity. With `turnType="CAR"`, the default is 554 degrees per second, which commands the outer wheel at 415 and the inner wheel at 138 degrees per second. An explicit `velocityPercentage` accepts 1 to 100 for forward wheel power or -100 to -1 for reverse.
+`turnType` defaults to `"PIVOT"`. Pivot and spin turns default to 25% velocity. An explicit `velocityPercentage` accepts 1 to 100 for forward wheel power or -100 to -1 for reverse.
 
 Arc turn along a curve with a set radius:
 
@@ -229,6 +227,7 @@ await robot.arcTurn(radiusInCm, degrees)
 Examples:
 
 ```python
+await robot.arcTurn(8.8, 45, velocityPercentage=37.4)  # Mission 1 (Drone Survey)
 await robot.arcTurn(20, 90)
 await robot.arcTurn(20, -90, velocityPercentage=30)
 await robot.arcTurn(42, 85, velocityPercentage=-50)
@@ -238,6 +237,8 @@ await robot.arcTurn(42, 85, velocityPercentage=-50)
 |---|---|
 | `radiusInCm` | 0 or more. 0 equals a spin turn |
 | `velocityPercentage` | -100 to 100, not 0. Default 20. Negative drives backward |
+
+Mission 1 uses an 8.8 cm centerline radius. With an 8.8 cm wheel track, the target radii are 13.2 cm for the outer wheel and 4.4 cm for the inner wheel. The arc helper sends steering 33, the closest whole-number setting for the original 3:1 speed ratio. [SPIKE steering measurements, section 3.6](https://doi.org/10.3390/robotics14100145)
 
 The angle sets the steering direction, and the arc finishes when the magnitude of the gyro angle reaches the target. Reversing velocity keeps the steering value and reverses the heading change. [Original arc implementation](https://github.com/byronrockstars/common_lib/blob/9d53bfa4bc552cded03894c0fde8bee9ae463121/edu/byron/bioglow/Combined.py#L43)
 
@@ -376,9 +377,7 @@ Change these on the class to set shared defaults. You can override a setting on 
 | `LIGHT_REFLECTIONS` | `{"BLACK": 25, "WHITE": 95}` | Black is detected below 25 and white above 95 |
 | `LOOP_DELAY_MS` | 10 | Milliseconds between gyro line-search updates and idle menu polls |
 | `PID_LOOP_DELAY_MS` | 0 | Delay between PID updates in milliseconds. Zero samples continuously |
-| `CAR_TURN_VELOCITY_DPS` | 554 | Base speed in degrees per second when a car turn omits velocity |
 | `YAW_RESET_DELAY` | 0.1 | Seconds to wait after resetting yaw in `turn()`, `proportionalTurn()`, and `moveStraightUntilLineGyro()`. `arcTurn()` uses a fixed 0.1-second delay |
-| `CAR_TURN_WHEEL_RATIOS` | `{"OUTER": 0.75, "INNER": 0.25}` | Wheel speeds for CAR turns |
 | `PROPORTIONAL_TURN` | See file | Min power, max power, divisor, and default velocity for proportional turns |
 | `DEFAULTS` | See file | Default values for optional parameters |
 

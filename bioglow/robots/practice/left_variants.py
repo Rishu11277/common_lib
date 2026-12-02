@@ -9,7 +9,7 @@ async def runMission1(robot):
     await robot.moveForward(-2.1, velocityPercentage=100)
     await robot.turn(-23.5, turnType="PIVOT")
     await robot.moveForward(2.95, velocityPercentage=100)
-    await robot.turn(45, turnType="CAR")
+    await robot.arcTurn(8.8, 45, velocityPercentage=37.4)
 
 
 async def runMission2(robot):

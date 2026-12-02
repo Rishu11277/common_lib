@@ -22,7 +22,7 @@ gyro_approach = dict(acceleration=400, brakeStartPercentage=0.8, correctionMulti
 mission1 = [
     call.moveForward(4.76, velocityPercentage=100), call.moveForward(-2.2, velocityPercentage=100),
     call.turn(-23.56, turnType="PIVOT"), call.moveForward(2.95, velocityPercentage=100),
-    call.turn(45, turnType="CAR"), call.moveForward(3, **fast_stop),
+    call.arcTurn(8.8, 45, velocityPercentage=37.4), call.moveForward(3, **fast_stop),
 ]
 mission2 = [
     call.proportionalTurn(40, velocityPercentage=25, turnType="PIVOT"),
@@ -196,13 +196,29 @@ class MissionParityTests(unittest.IsolatedAsyncioTestCase):
         robot = self.lib.RW(debug=False)
         self.hub.motion_sensor.tilt_angles.return_value = (0, 0, 0)
         await robot.turn(-45)
-        await robot.turn(45, turnType="CAR")
         # Give the spin one sample at zero yaw, then a sample at the target.
         self.hub.motion_sensor.tilt_angles.side_effect = [(0, 0, 0), (-450, 0, 0), (-450, 0, 0)]
         await robot.proportionalTurn(45, "SPIN")
         self.assertEqual(self.pair.move_tank.call_args_list, [
-            call(1, 0, 277), call(1, 415, 138), call(1, 249, -249),
+            call(1, 0, 277), call(1, 249, -249),
         ])
+
+    async def test_mission1_arc_stops_at_45_degrees_right(self):
+        robot = self.lib.RW(debug=False)
+
+        async def check_heading(reached_target):
+            self.pair.move.assert_called_once_with(1, 33, velocity=415)
+            self.hub.motion_sensor.tilt_angles.return_value = (-449, 0, 0)
+            self.assertFalse(reached_target())
+            self.pair.stop.assert_not_called()
+            self.hub.motion_sensor.tilt_angles.return_value = (-450, 0, 0)
+            self.assertTrue(reached_target())
+
+        self.runloop.until.side_effect = check_heading
+        await robot.arcTurn(8.8, 45, velocityPercentage=37.4)
+        self.hub.motion_sensor.reset_yaw.assert_called_once_with(0)
+        self.runloop.until.assert_awaited_once()
+        self.pair.stop.assert_called_once_with(1)
 
     async def test_right_menu_calibrates_the_active_sensor(self):
         self.hub.button.RIGHT, self.hub.button.LEFT = 2, 0

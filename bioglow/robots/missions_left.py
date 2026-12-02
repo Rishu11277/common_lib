@@ -15,7 +15,7 @@ async def _runMission1(robot: RW) -> None:
     await robot.moveForward(-43.15, velocityPercentage=100)
     await robot.turn(-23.56, turnType="PIVOT")
     await robot.moveForward(57.85, velocityPercentage=100)
-    await robot.turn(45, turnType="CAR")
+    await robot.arcTurn(8.8, 45, velocityPercentage=37.4)
     await robot.moveForward(58.8, velocityPercentage=100, acceleration=10000, deceleration=4000)
 
 
