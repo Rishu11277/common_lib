@@ -2,26 +2,56 @@
 
 Use this manifest when writing end-user robot programs that import and use the `RW` class from `Rockstar_lib.py`.
 
+## INSTALL ON THE HUB
+
+Run `bioglow/robots/library_exporter.py` as a program on the SPIKE hub to install both modules. The refactored missions import `Rockstar_lib`. Existing programs can keep `import Combined as RW` and use the original function names and keyword arguments.
+
+After editing `Rockstar_lib.py` or `Combined.py`, rebuild the exporter on your computer from the repository root, then run the updated exporter on the hub.
+
+```sh
+python3 bioglow/robots/build_exporter.py
+```
+
+## COMPETITION MISSION SELECTORS
+
+Run `missions_left.py` or `missions_right.py` for the corresponding home base. Each starts at A. Use the left and right arrows to change the letter, then press the Bluetooth button to run that selection. The selector stays open after each run.
+
+| Selection from startup | Left home base | Right home base |
+|---|---|---|
+| A | 2 → 3 → 1 | 7 → 6 → 11 |
+| B | 3 only | 13 → 12 |
+| C | 1 only | 15 only |
+| D | Unassigned | 7 only, then reverse to base |
+| E | Unassigned | 6 → 11 rerun |
+| F | Unassigned | 11 only rerun |
+| One step left from A (N) | Display right sensor reflection | Set black threshold to right sensor reflection + 5 |
+| Two steps left from A (M) | Unassigned | Display right sensor reflection |
+
+Right-home calibration applies to the robot running that selector for the rest of the program. A newly started mission program uses the default black threshold of 25.
+
+The team’s individual practice programs are in `practice/`. The archived `ZZZ_ML` contained conflicting startup routines. Its distinct alternatives are available as callable routes in `practice/left_variants.py`.
+
+To check the competition routes, defaults, calibration, and installer on a computer, run `python3 -B -m unittest discover -s bioglow/robots/tests -v` from the repository root.
+
 ## IMPORT
 
 ```python
 from hub import port
 import runloop
 import color
-import motor_pair
 from Rockstar_lib import RW
 ```
 
 ## BASIC SETUP
 
-Pair the drive motors, then create the robot. Do both inside `main()` before calling any movement function.
+Create the robot inside `main()` and pair its configured drive motors before the first movement.
 
 ```python
-motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)
 robot = RW(robot="Misty", leftMotorPort=port.A, rightMotorPort=port.B)
+robot.initializeRobot()
 ```
 
-Every movement function is called on `robot`.
+`initializeRobot()` returns a dictionary with `name`, `mainPortLeft`, and `mainPortRight`. To zero the gyro heading and both drive encoders, call `robot.resetEverything()`. To start a message on the hub display, use `await robot.displayMessage("Go")`.
 
 ## CREATE THE ROBOT
 
@@ -38,7 +68,7 @@ robot = RW(
     brakeStartPercentage=0.9,
     correctionMultiplier=-3.5,
     debug=True,
-    CENTIMETERS=True,
+    CENTIMETERS=False,
 )
 ```
 
@@ -56,7 +86,7 @@ Every parameter is optional. The values above are the defaults.
 | `CENTIMETERS` | `True` uses centimeters for distance inputs and travel logs. `False` uses wheel rotations |
 | `debug` | `True` prints movement diagnostics and enables `thatWasEasy()`. `False` keeps input validation errors enabled |
 
-The pair ports and the `RW` motor ports must match.
+If you pair the drive motors yourself with `motor_pair.pair()`, use the same two motor ports configured on the robot.
 
 ## DEBUG OUTPUT
 
@@ -80,15 +110,15 @@ If input validation fails, the method prints the validation errors and returns b
 [Velocity] 150
 [Error] Turn type must be PIVOT or SPIN or CAR, got BAD
 [Error] Degrees must be -179 to 179 and not 0, got 200
-[Error] Velocity must be 1 to 100, got 150
+[Error] Velocity magnitude must be 1 to 100, got 150
 [Time] 0.00
 ```
 
 ## UNITS
 
 - **Velocity** is a percentage of `RW.WHEEL_MAX_VELOCITY`.
-- **Travel distance** is in centimeters by default. Use `RW(CENTIMETERS=False)` for wheel rotations. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
-- **Turn degrees** are relative to the starting heading. The allowed range is -179 to 179, excluding 0. Positive angles turn right for `turn()`, `proportionalTurn()`, and forward arcs. Backward arcs reverse that heading change.
+- **Travel distance** is in wheel rotations by default. The competition wheels travel about 19.6 cm per rotation. Use `RW(CENTIMETERS=True)` for programs whose distances are in centimeters. Positive distances drive forward and negative distances drive backward. The existing `rotations` keyword for distance-based methods follows the selected unit.
+- **Turn degrees** are relative to the starting heading. The allowed range is -179 to 179, excluding 0. At positive speed, positive angles turn right and negative angles turn left. Passing a negative speed to `turn()` or `arcTurn()` reverses the heading change.
 
 ## MOVEMENT
 
@@ -101,8 +131,8 @@ await robot.moveForward(distance)
 Examples:
 
 ```python
-await robot.moveForward(40, velocityPercentage=50)
-await robot.moveForward(-40, velocityPercentage=50)
+await robot.moveForward(2, velocityPercentage=50)
+await robot.moveForward(-2, velocityPercentage=50)
 ```
 
 Optional settings:
@@ -114,7 +144,7 @@ await robot.moveForward(distance, velocityPercentage, acceleration=500, decelera
 | Input | Allowed values |
 |---|---|
 | `distance` | Any number except 0, in the selected unit |
-| `velocityPercentage` | 1 to 100. Default 40 |
+| `velocityPercentage` | 1 to 100. Default 25 |
 | `acceleration`, `deceleration` | Default to the values set on the `RW` instance |
 
 Move straight with gyro correction. The braking calculation uses 10% of maximum wheel speed as its floor. A move that starts below that speed can speed up during braking.
@@ -126,8 +156,8 @@ await robot.moveStraightGyro(distance)
 Examples:
 
 ```python
-await robot.moveStraightGyro(60, velocityPercentage=60)
-await robot.moveStraightGyro(-10, velocityPercentage=30)
+await robot.moveStraightGyro(3, velocityPercentage=60)
+await robot.moveStraightGyro(-0.5, velocityPercentage=30)
 ```
 
 Optional settings:
@@ -139,7 +169,7 @@ await robot.moveStraightGyro(distance, velocityPercentage, acceleration=500, bra
 | Input | Allowed values |
 |---|---|
 | `distance` | Any number except 0, in the selected unit |
-| `velocityPercentage` | -100 to 100, excluding 0. Default 40. `distance` sets direction |
+| `velocityPercentage` | -100 to 100, excluding 0. Default 25. `distance` sets direction |
 | `brakeStartPercentage` | 0 to 1. Defaults to the value set on the `RW` instance |
 | `correctionMultiplier` | Negative. Defaults to the value set on the `RW` instance |
 | `acceleration` | Defaults to the value set on the `RW` instance |
@@ -186,7 +216,7 @@ await robot.turn(-45, 40, "PIVOT")
 await robot.turn(45, 50, "CAR")
 ```
 
-`velocityPercentage` accepts 1 to 100 and defaults to 40. `turnType` defaults to `"PIVOT"`.
+`turnType` defaults to `"PIVOT"`. Pivot and spin turns default to 25% velocity. With `turnType="CAR"`, the default is 554 degrees per second, which commands the outer wheel at 415 and the inner wheel at 138 degrees per second. An explicit `velocityPercentage` accepts 1 to 100 for forward wheel power or -100 to -1 for reverse.
 
 Arc turn along a curve with a set radius:
 
@@ -207,7 +237,7 @@ await robot.arcTurn(42, 85, velocityPercentage=-50)
 | `radiusInCm` | 0 or more. 0 equals a spin turn |
 | `velocityPercentage` | -100 to 100, not 0. Default 20. Negative drives backward |
 
-Arc motion matches the reference `arcTurn` in [byronrockstars/common_lib](https://github.com/byronrockstars/common_lib/blob/a798ccf7be8537dd5288f70bab7827ebe3c58162/edu/byron/bioglow/rockstar_lib.py#L84): steering is selected from the angle's sign, and completion uses the magnitude of the gyro angle. Reversing velocity keeps the steering value and reverses the physical heading change.
+The angle sets the steering direction, and the arc finishes when the magnitude of the gyro angle reaches the target. Reversing velocity keeps the steering value and reverses the heading change. [Original arc implementation](https://github.com/byronrockstars/common_lib/blob/9d53bfa4bc552cded03894c0fde8bee9ae463121/edu/byron/bioglow/Combined.py#L43)
 
 Proportional turn that slows down near the target for better accuracy:
 
@@ -225,14 +255,14 @@ await robot.proportionalTurn(-45, "PIVOT", velocityPercentage=40, timeout=3)
 | Input | Allowed values |
 |---|---|
 | `turnType` | `"PIVOT"` or `"SPIN"`. Default `"PIVOT"` |
-| `velocityPercentage` | 1 to 100. Default is 40 for PIVOT, 25 for SPIN |
+| `velocityPercentage` | 1 to 100. Default is 40 for PIVOT, 30 for SPIN |
 | `timeout` | More than 0 seconds. Default 2.0 |
 
 If the turn reaches the timeout, it stops. With `debug=True`, it prints `[Result] Timed Out`.
 
 ## LINE DETECTION
 
-Line functions use the sensor ports set when the robot was created. Line color must be `color.BLACK` or `color.WHITE`.
+The two-sensor methods use the ports configured on the robot, E for left and F for right by default. Any of these methods accepts `leftLightSensorPort` and `rightLightSensorPort` keywords to override either sensor for a single call. Line color must be `color.BLACK` or `color.WHITE`.
 
 Move straight until a light sensor finds the line:
 
@@ -264,6 +294,13 @@ await robot.moveStraightUntilLineGyro(lineColor, bothSensorsOnLine=False, veloci
 - `velocityPercentage` accepts -100 to 100, excluding 0. Default 25. Negative values drive backward.
 - Both return a sensor port. If the left sensor sees the line when the result is checked, they return its port. Otherwise they return the right sensor port. If input validation fails, they return `-1`.
 - `acceleration` and the gyro method’s `correctionMultiplier` default to the values set on the `RW` instance.
+
+Once one sensor has found the line, hold that side still and pivot until the other sensor sees the same color. The default velocity is 25% and acceleration comes from the robot.
+
+```python
+await robot.getSecondLightSensorOnLine(color.BLACK)
+await robot.getSecondLightSensorOnLine(color.WHITE, leftLightSensorPort=port.C, rightLightSensorPort=port.D)
+```
 
 Square up on a line. Each wheel stops when its sensor sees the line.
 
@@ -297,8 +334,8 @@ await robot.pidBlackLineFollow(distance, sensorPort, midPointReflectionPercentag
 Example:
 
 ```python
-await robot.pidBlackLineFollow(27.5, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
-await robot.pidBlackLineFollow(-27.5, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
+await robot.pidBlackLineFollow(1.4, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
+await robot.pidBlackLineFollow(-1.4, port.F, 60, RW.BLACK_LINE_LEFT_EDGE, proportionalCoef=0.1, derivativeCoef=3.0, velocityPercentage=8)
 ```
 
 Optional settings:
@@ -328,14 +365,16 @@ Tune P first, then D, then I last.
 
 ## CLASS CONSTANTS
 
-Change these on the class to adjust behavior for every robot.
+Change these on the class to set shared defaults. You can override a setting on an individual robot.
 
 | Constant | Default | Meaning |
 |---|---|---|
 | `WHEEL_CIRCUMFERENCE_IN_CENTIMETERS` | 19.6035381584 | Travel per full wheel rotation |
 | `WHEEL_MAX_VELOCITY` | 1110 | Max wheel speed that 100% maps to |
 | `LIGHT_REFLECTIONS` | `{"BLACK": 25, "WHITE": 95}` | Black is detected below 25 and white above 95 |
-| `LOOP_DELAY_MS` | 10 | Milliseconds between updates in loops that call `runloop.sleep_ms()` |
+| `LOOP_DELAY_MS` | 10 | Milliseconds between gyro line-search updates and idle menu polls |
+| `PID_LOOP_DELAY_MS` | 0 | Delay between PID updates in milliseconds. Zero samples continuously |
+| `CAR_TURN_VELOCITY_DPS` | 554 | Base speed in degrees per second when a car turn omits velocity |
 | `YAW_RESET_DELAY` | 0.1 | Seconds to wait after resetting yaw in `turn()`, `proportionalTurn()`, and `moveStraightUntilLineGyro()`. `arcTurn()` uses a fixed 0.1-second delay |
 | `CAR_TURN_WHEEL_RATIOS` | `{"OUTER": 0.75, "INNER": 0.25}` | Wheel speeds for CAR turns |
 | `PROPORTIONAL_TURN` | See file | Min power, max power, divisor, and default velocity for proportional turns |
@@ -346,6 +385,8 @@ Example:
 ```python
 RW.LIGHT_REFLECTIONS["BLACK"] = 20
 ```
+
+The right-home menu stores a calibrated threshold on its own `RW` instance. Other instances keep their own calibration or the class default. Programs using `import Combined as RW` can still assign `RW.BLACK_LINE_LIGHT_REFLECTION = 20` to set the black threshold for subsequent legacy line calls.
 
 ## COMPLETION SOUND
 
@@ -364,18 +405,17 @@ Pass an optional `missionNumber` to include it in the output.
 from hub import port
 import runloop
 import color
-import motor_pair
 from Rockstar_lib import RW
 
 
 async def main():
-    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)
     robot = RW(robot="Misty", leftMotorPort=port.A, rightMotorPort=port.B)
+    robot.initializeRobot()
 
-    await robot.moveStraightGyro(40, velocityPercentage=50)
+    await robot.moveStraightGyro(2, velocityPercentage=50)
     await robot.proportionalTurn(90, "SPIN")
     await robot.moveStraightUntilLineGyro(color.BLACK)
-    await robot.moveForward(-20, velocityPercentage=40)
+    await robot.moveForward(-1, velocityPercentage=40)
 
 
 runloop.run(main())
@@ -386,11 +426,11 @@ runloop.run(main())
 All movement methods and `thatWasEasy()` are asynchronous. Call them with `await` from inside an `async` function.
 
 ```python
-await robot.moveForward(20, velocityPercentage=50)
+await robot.moveForward(1, velocityPercentage=50)
 ```
 
 Creating the robot with `RW(...)` is a normal call and does not use `await`.
 
 Run the whole program once with `runloop.run(main())`.
 
-`moveStraightUntilLineGyro()` and `pidBlackLineFollow()` yield between control updates. The gyro distance, proportional turn, and line squaring loops update continuously. `turn()`, `arcTurn()`, and `proportionalTurn()` pause synchronously after resetting yaw before starting the motors.
+`moveStraightUntilLineGyro()` yields between control updates. PID line following, gyro distance, proportional turning, and line squaring update continuously by default. Set `robot.PID_LOOP_DELAY_MS` to a positive number to yield between PID updates. `turn()`, `arcTurn()`, and `proportionalTurn()` pause synchronously after resetting yaw before starting the motors.

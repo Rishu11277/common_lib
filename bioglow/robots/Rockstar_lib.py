@@ -1,4 +1,5 @@
 from hub import light_matrix, motion_sensor, port, sound
+import hub
 import runloop, motor, motor_pair, time, color_sensor, color
 
 class RW:
@@ -17,21 +18,23 @@ class RW:
     END_SPEED_PERCENTAGE = 0.1
     INTEGRAL_LIMIT = 100
     LOOP_DELAY_MS = 10
+    PID_LOOP_DELAY_MS = 0
     MAX_VELOCITY_PERCENTAGE = 100
     MAX_TURN_DEGREES = 179
 
     TURN_TYPES = ("PIVOT", "SPIN", "CAR")
     PROPORTIONAL_TURN_TYPES = ("PIVOT", "SPIN")
     CAR_TURN_WHEEL_RATIOS = {"OUTER": 0.75, "INNER": 0.25}
+    CAR_TURN_VELOCITY_DPS = 554
     PROPORTIONAL_TURN = {
         "PIVOT": {"MIN": 0.15, "MAX": 0.40, "DIVISOR": 40, "VELOCITY": 40},
-        "SPIN":  {"MIN": 0.10, "MAX": 0.35, "DIVISOR": 60, "VELOCITY": 25},
+        "SPIN":  {"MIN": 0.10, "MAX": 0.35, "DIVISOR": 60, "VELOCITY": 30},
     }
 
     DEFAULTS = {
         "ARC_VELOCITY": 20,
         "TURN_TIMEOUT": 2.0,
-        "GENERAL_VELOCITY": 40,
+        "GENERAL_VELOCITY": 25,
         "TURN_TYPE": TURN_TYPES[0],
         "LINE_VELOCITY": 25,
         "SQUARE_UP_LINE_VELOCITY": 15,
@@ -49,7 +52,7 @@ class RW:
     LINE_COLOR_NAMES = {color.BLACK: "Black", color.WHITE: "White"}
 
     def __init__(self, robot="Misty", leftMotorPort=port.A, rightMotorPort=port.B, leftSensorPort=port.E, rightSensorPort=port.F,
-                 wheelBaseInCentimeters=8.8, acceleration=500, deceleration=1000, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=True):
+                 wheelBaseInCentimeters=8.8, acceleration=500, deceleration=1000, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=False):
         self.ROBOT_NAME = robot
         self.PORTS = {"LEFT_MOTOR": leftMotorPort, "RIGHT_MOTOR": rightMotorPort, "LEFT_SENSOR": leftSensorPort, "RIGHT_SENSOR": rightSensorPort}
         self.WHEEL_BASE_IN_CENTIMETERS = wheelBaseInCentimeters
@@ -59,6 +62,19 @@ class RW:
         self.CORRECTION_MULTIPLIER = correctionMultiplier
         self.DEBUG = debug
         self.CENTIMETERS = CENTIMETERS
+
+    def initializeRobot(self):
+        leftPort, rightPort = self.PORTS["LEFT_MOTOR"], self.PORTS["RIGHT_MOTOR"]
+        motor_pair.pair(motor_pair.PAIR_1, leftPort, rightPort)
+        return {"name": self.ROBOT_NAME, "mainPortLeft": leftPort, "mainPortRight": rightPort}
+
+    def resetEverything(self):
+        motion_sensor.reset_yaw(0)
+        motor.reset_relative_position(self.PORTS["LEFT_MOTOR"], 0)
+        motor.reset_relative_position(self.PORTS["RIGHT_MOTOR"], 0)
+
+    async def displayMessage(self, messageToDisplay):
+        light_matrix.write(str(messageToDisplay))
 
     def __format(self, value):
         if isinstance(value, float):
@@ -159,6 +175,21 @@ class RW:
     def __turnCompleted(self, degrees) -> bool:
         return abs(self.__yaw()) >= abs(degrees)
 
+    def __turnWheels(self, degrees, turnType, velocity):
+        outer = velocity
+        inner = 0
+        if turnType == "SPIN":
+            inner = -velocity
+        elif turnType == "CAR":
+            outer = int(velocity * self.CAR_TURN_WHEEL_RATIOS["OUTER"])
+            inner = int(velocity * self.CAR_TURN_WHEEL_RATIOS["INNER"])
+        left, right = (outer, inner) if degrees > 0 else (inner, outer)
+        motor_pair.move_tank(motor_pair.PAIR_1, left, right)
+
+    def __sensorPorts(self, leftPort, rightPort):
+        return (self.PORTS["LEFT_SENSOR"] if leftPort is None else leftPort,
+                self.PORTS["RIGHT_SENSOR"] if rightPort is None else rightPort)
+
     def __onLine(self, sensorPort, lineColor) -> bool:
         if lineColor == color.BLACK:
             return color_sensor.reflection(sensorPort) < self.LIGHT_REFLECTIONS["BLACK"]
@@ -174,39 +205,27 @@ class RW:
 
     async def turn(self, degrees, velocityPercentage=None, turnType=None) -> None:
         turnType = self.DEFAULTS["TURN_TYPE"] if turnType is None else turnType
-        if velocityPercentage is None:
+        defaultCarSpeed = turnType == "CAR" and velocityPercentage is None
+        if defaultCarSpeed:
+            velocityPercentage = self.CAR_TURN_VELOCITY_DPS * 100 / self.WHEEL_MAX_VELOCITY
+        elif velocityPercentage is None:
             velocityPercentage = self.DEFAULTS["GENERAL_VELOCITY"]
         callStartTime = time.ticks_ms()
         inputs = [("Type", turnType), ("Degrees", degrees), ("Velocity", velocityPercentage)]
+        speedMagnitude = abs(velocityPercentage) if self.__isNumber(velocityPercentage) else velocityPercentage
         errors = self.__findErrors(
             self.__checkOneOf("Turn type", turnType, self.TURN_TYPES),
             self.__checkDegrees(degrees),
-            self.__checkVelocity(velocityPercentage),
+            self.__checkRange("Velocity magnitude", speedMagnitude, 1, self.MAX_VELOCITY_PERCENTAGE),
         )
         if errors:
             self.__printErrors("Turn", inputs, errors, callStartTime)
             return
-        velocity = int(self.__percentageToUnits(velocityPercentage))
+        velocity = self.CAR_TURN_VELOCITY_DPS if defaultCarSpeed else int(self.__percentageToUnits(velocityPercentage))
 
         motion_sensor.reset_yaw(0)
         time.sleep(self.YAW_RESET_DELAY)
-        if turnType == "SPIN":
-            if degrees > 0:
-                motor_pair.move_tank(motor_pair.PAIR_1, velocity, -1 * velocity)
-            else:
-                motor_pair.move_tank(motor_pair.PAIR_1, -1 * velocity, velocity)
-        elif turnType == "PIVOT":
-            if degrees > 0:
-                motor_pair.move_tank(motor_pair.PAIR_1, velocity, 0)
-            else:
-                motor_pair.move_tank(motor_pair.PAIR_1, 0, velocity)
-        else:
-            outerVelocity = int(velocity * self.CAR_TURN_WHEEL_RATIOS["OUTER"])
-            innerVelocity = int(velocity * self.CAR_TURN_WHEEL_RATIOS["INNER"])
-            if degrees > 0:
-                motor_pair.move_tank(motor_pair.PAIR_1, outerVelocity, innerVelocity)
-            else:
-                motor_pair.move_tank(motor_pair.PAIR_1, innerVelocity, outerVelocity)
+        self.__turnWheels(degrees, turnType, velocity)
 
         await runloop.until(lambda: self.__turnCompleted(degrees))
         motor_pair.stop(motor_pair.PAIR_1)
@@ -284,18 +303,7 @@ class RW:
             turnPower = turnError * velocityPercentage/100 * self.WHEEL_MAX_VELOCITY/settings["DIVISOR"]
 
             turnPower = max(minTurnPower, min(maxTurnPower, turnPower))
-            power = int(turnPower)
-
-            if turnType == "PIVOT":
-                if degrees > 0:
-                    motor_pair.move_tank(motor_pair.PAIR_1, power, 0)
-                else:
-                    motor_pair.move_tank(motor_pair.PAIR_1, 0, power)
-            else:
-                if degrees > 0:
-                    motor_pair.move_tank(motor_pair.PAIR_1, power, -1 * power)
-                else:
-                    motor_pair.move_tank(motor_pair.PAIR_1, -1 * power, power)
+            self.__turnWheels(degrees, turnType, int(turnPower))
 
             if self.__turnCompleted(degrees):
                 result = "Completed"
@@ -405,8 +413,9 @@ class RW:
                                        stop=motor.BRAKE, acceleration=acceleration, deceleration=deceleration)
         self.__printResults("Square Up On Wall", inputs, [("Actual Seconds", time.ticks_diff(time.ticks_ms(), wallStartTime) / 1000)], callStartTime)
 
-    async def moveStraightUntilLine(self, lineColor, bothSensorsOnLine=False, velocityPercentage=None, acceleration=None) -> int:
-        leftPort, rightPort = self.PORTS["LEFT_SENSOR"], self.PORTS["RIGHT_SENSOR"]
+    async def moveStraightUntilLine(self, lineColor, bothSensorsOnLine=False, velocityPercentage=None, acceleration=None,
+                                    leftLightSensorPort=None, rightLightSensorPort=None) -> int:
+        leftPort, rightPort = self.__sensorPorts(leftLightSensorPort, rightLightSensorPort)
         velocityPercentage = self.DEFAULTS["LINE_VELOCITY"] if velocityPercentage is None else velocityPercentage
         acceleration = self.ACCELERATION if acceleration is None else acceleration
         callStartTime = time.ticks_ms()
@@ -435,8 +444,9 @@ class RW:
         self.__printResults("Move Straight Until Line", inputs, [("Triggered Sensor", self.__portName(triggeredSensorPort))] + self.__sensorReadings(leftPort, rightPort), callStartTime)
         return triggeredSensorPort
 
-    async def moveStraightUntilLineGyro(self, lineColor, bothSensorsOnLine=False, velocityPercentage=None, acceleration=None, correctionMultiplier=None) -> int:
-        leftPort, rightPort = self.PORTS["LEFT_SENSOR"], self.PORTS["RIGHT_SENSOR"]
+    async def moveStraightUntilLineGyro(self, lineColor, bothSensorsOnLine=False, velocityPercentage=None, acceleration=None, correctionMultiplier=None,
+                                        leftLightSensorPort=None, rightLightSensorPort=None) -> int:
+        leftPort, rightPort = self.__sensorPorts(leftLightSensorPort, rightLightSensorPort)
         velocityPercentage = self.DEFAULTS["LINE_VELOCITY"] if velocityPercentage is None else velocityPercentage
         acceleration = self.ACCELERATION if acceleration is None else acceleration
         correctionMultiplier = self.CORRECTION_MULTIPLIER if correctionMultiplier is None else correctionMultiplier
@@ -475,8 +485,39 @@ class RW:
                          [self.__travelResult(motor.relative_position(motorPort)), ("Ending Drift", self.__yaw())], callStartTime)
         return triggeredSensorPort
 
-    async def squareUpOnLine(self, lineColor, velocityPercentage=None, acceleration=None) -> None:
-        leftPort, rightPort = self.PORTS["LEFT_SENSOR"], self.PORTS["RIGHT_SENSOR"]
+    async def getSecondLightSensorOnLine(self, lineColor, velocityPercentage=None, acceleration=None,
+                                         leftLightSensorPort=None, rightLightSensorPort=None) -> None:
+        """Hold the wheel already on the line and pivot the other sensor onto it."""
+        leftPort, rightPort = self.__sensorPorts(leftLightSensorPort, rightLightSensorPort)
+        velocityPercentage = self.DEFAULTS["LINE_VELOCITY"] if velocityPercentage is None else velocityPercentage
+        acceleration = self.ACCELERATION if acceleration is None else acceleration
+        callStartTime = time.ticks_ms()
+        inputs = [("Line Color", self.__colorName(lineColor)), ("Velocity", velocityPercentage),
+                  ("Left Sensor", self.__portName(leftPort)), ("Right Sensor", self.__portName(rightPort)),
+                  ("Acceleration", acceleration)]
+        errors = self.__findErrors(
+            self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
+            self.__checkVelocity(velocityPercentage, allowNegative=True),
+        )
+        if errors:
+            self.__printErrors("Get Second Light Sensor On Line", inputs, errors, callStartTime)
+            return
+
+        velocity = int(self.__percentageToUnits(velocityPercentage))
+        if self.__onLine(leftPort, lineColor):
+            movingSensor = rightPort
+            motor_pair.move_tank(motor_pair.PAIR_1, 0, velocity, acceleration=acceleration)
+        else:
+            movingSensor = leftPort
+            motor_pair.move_tank(motor_pair.PAIR_1, velocity, 0, acceleration=acceleration)
+        await runloop.until(lambda: self.__onLine(movingSensor, lineColor))
+        motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Get Second Light Sensor On Line", inputs, self.__sensorReadings(leftPort, rightPort), callStartTime)
+
+    async def squareUpOnLine(self, lineColor, velocityPercentage=None, acceleration=None,
+                             leftLightSensorPort=None, rightLightSensorPort=None) -> None:
+        leftPort, rightPort = self.__sensorPorts(leftLightSensorPort, rightLightSensorPort)
         velocityPercentage = self.DEFAULTS["SQUARE_UP_LINE_VELOCITY"] if velocityPercentage is None else velocityPercentage
         acceleration = self.ACCELERATION if acceleration is None else acceleration
         callStartTime = time.ticks_ms()
@@ -504,10 +545,10 @@ class RW:
         rightSensorFoundLine = False
 
         while not leftSensorFoundLine or not rightSensorFoundLine:
-            if self.__onLine(leftPort, lineColor):
+            if not leftSensorFoundLine and self.__onLine(leftPort, lineColor):
                 motor.stop(self.PORTS["LEFT_MOTOR"])
                 leftSensorFoundLine = True
-            if self.__onLine(rightPort, lineColor):
+            if not rightSensorFoundLine and self.__onLine(rightPort, lineColor):
                 motor.stop(self.PORTS["RIGHT_MOTOR"])
                 rightSensorFoundLine = True
 
@@ -565,7 +606,8 @@ class RW:
                 motor_pair.move_tank(motor_pair.PAIR_1, int(velocity + turnCorrectionAmount), int(velocity - turnCorrectionAmount), acceleration=acceleration)
             else:
                 motor_pair.move_tank(motor_pair.PAIR_1, int(velocity - turnCorrectionAmount), int(velocity + turnCorrectionAmount), acceleration=acceleration)
-            await runloop.sleep_ms(self.LOOP_DELAY_MS)
+            if self.PID_LOOP_DELAY_MS:
+                await runloop.sleep_ms(self.PID_LOOP_DELAY_MS)
 
         motor_pair.stop(motor_pair.PAIR_1)
         self.__printResults("PID Black Line Follow", inputs, [self.__travelResult(motor.relative_position(rightPort)), ("Final Sensor Reflection", color_sensor.reflection(sensorPort))], callStartTime)
@@ -579,3 +621,52 @@ class RW:
         if missionNumber is not None:
             print("Mission " + str(missionNumber) + " was a piece of cake.")
         print("")
+
+
+async def selectMission(robot, missions, colors, calibrate=False):
+    """Select a mission with the arrows and start it with the Bluetooth button."""
+    alphabet = "ABCDEFGHIJKLMN"
+    selected = 0
+    rightSensor = robot.PORTS["RIGHT_SENSOR"]
+    reflectionSlot = -2 if calibrate else -1
+
+    def setButtonColors():
+        buttonColor = colors[selected % len(colors)]
+        hub.light.color(0, buttonColor)
+        hub.light.color(1, buttonColor)
+
+    setButtonColors()
+    light_matrix.write(alphabet[selected])
+    while True:
+        if hub.button.pressed(hub.button.RIGHT):
+            step, frequency = 1, 85
+        elif hub.button.pressed(hub.button.LEFT):
+            step, frequency = -1, 300
+        elif hub.button.pressed(3):  # Bluetooth button
+            if 0 <= selected < len(missions):
+                print("Running mission " + str(selected) + ".")
+                mission = missions[selected]
+                if mission is not None:
+                    await mission(robot)
+            elif selected == reflectionSlot:
+                print("Checking right light sensor reflection.")
+                light_matrix.write(str(color_sensor.reflection(rightSensor)), 100, 700)
+                print("Black light reflection is: ", robot.LIGHT_REFLECTIONS["BLACK"])
+            elif calibrate and selected == -1:
+                print("Calibrating black reflection on right light sensor.")
+                threshold = color_sensor.reflection(rightSensor) + 5
+                robot.LIGHT_REFLECTIONS = dict(robot.LIGHT_REFLECTIONS)
+                robot.LIGHT_REFLECTIONS["BLACK"] = threshold
+                print("Black light reflection is: ", threshold)
+                light_matrix.write(str(threshold))
+                sound.beep(freq=1000, volume=100, duration=250)
+            continue
+        else:
+            await runloop.sleep_ms(robot.LOOP_DELAY_MS)
+            continue
+
+        time.sleep(0.25)
+        selected += step
+        light_matrix.write(alphabet[selected % len(alphabet)])
+        setButtonColors()
+        sound.beep(freq=frequency, volume=100, duration=250)
