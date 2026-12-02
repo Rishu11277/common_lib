@@ -2,18 +2,14 @@
 
 Run from the repository root: python3 -B -m unittest discover -s bioglow/robots/tests
 """
-import importlib
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call, create_autospec, patch
 
+from spike_test_support import COLOR, PORT, ROBOT_DIR, HubTestCase
 
-ROBOT_DIR = Path(__file__).resolve().parents[1]
-PORT = SimpleNamespace(**dict(zip("ABCDEF", range(6))))
-COLOR = SimpleNamespace(**{name: name for name in "BLACK WHITE GREEN AZURE ORANGE MAGENTA YELLOW PURPLE".split()})
 
 # Reference actions from the old missions, with distances in signed wheel rotations.
 # Waiting for an attachment is distinct from starting it while continuing to drive.
@@ -89,24 +85,11 @@ def as_centimeter_action(action):
     return getattr(call, name)(mission_centimeters(args[0]), *args[1:], **kwargs)
 
 
-class MissionParityTests(unittest.IsolatedAsyncioTestCase):
+class MissionParityTests(HubTestCase):
     def setUp(self):
-        # Import the hub programs without starting their button loops.
-        self.hub = Mock(port=PORT)
-        self.motor = Mock(BRAKE="brake")
-        self.pair = Mock(PAIR_1=1, move_for_degrees=AsyncMock())
-        self.runloop = Mock(run=lambda coroutine: coroutine.close(), until=AsyncMock())
-        modules = dict(hub=self.hub, motor=self.motor, motor_pair=self.pair, color=COLOR,
-                       color_sensor=Mock(), runloop=self.runloop)
-        with patch.dict(sys.modules, modules), patch.object(sys, "path", [str(ROBOT_DIR)] + sys.path):
-            self.lib = importlib.import_module("Rockstar_lib")
-            self.left = importlib.import_module("missions_left")
-            self.right = importlib.import_module("missions_right")
-        self.clock = Mock(ticks_ms=lambda: 0, ticks_diff=lambda end, start: end - start)
-        for module in [self.left, self.right, self.lib]:
-            clock_patch = patch.object(module, "time", self.clock)
-            clock_patch.start()
-            self.addCleanup(clock_patch.stop)
+        super().setUp()
+        self.left = self.load_program("missions_left")
+        self.right = self.load_program("missions_right")
 
     async def check_menu(self, program, expected, calibrate):
         select = AsyncMock()

@@ -28,6 +28,7 @@ def readDirectory():
 os.chdir("/flash")
 
 exportLibrary('Rockstar_lib.py', r'''from hub import light_matrix, motion_sensor, port, sound
+from math import isfinite
 import hub
 import runloop, motor, motor_pair, time, color_sensor, color
 
@@ -82,6 +83,7 @@ class RW:
                  wheelBaseInCentimeters=8.8, acceleration=500, deceleration=1000, brakeStartPercentage=0.9, correctionMultiplier=-3.5, debug=True, CENTIMETERS=True):
         self.ROBOT_NAME = robot
         self.PORTS = {"LEFT_MOTOR": leftMotorPort, "RIGHT_MOTOR": rightMotorPort, "LEFT_SENSOR": leftSensorPort, "RIGHT_SENSOR": rightSensorPort}
+        self.LIGHT_REFLECTIONS = dict(self.LIGHT_REFLECTIONS)
         self.WHEEL_BASE_IN_CENTIMETERS = wheelBaseInCentimeters
         self.ACCELERATION = acceleration
         self.DECELERATION = deceleration
@@ -103,8 +105,20 @@ class RW:
     async def displayMessage(self, messageToDisplay):
         light_matrix.write(str(messageToDisplay))
 
+    def readReflection(self, sensorPort=None):
+        """Read reflected light from the configured right sensor or a specified port."""
+        if sensorPort is None:
+            sensorPort = self.PORTS["RIGHT_SENSOR"]
+        return color_sensor.reflection(sensorPort)
+
+    def calibrateBlackLine(self, sensorPort=None):
+        """Set this robot's black line threshold five points above the reading."""
+        threshold = self.readReflection(sensorPort) + 5
+        self.LIGHT_REFLECTIONS["BLACK"] = threshold
+        return threshold
+
     def __format(self, value):
-        if isinstance(value, float):
+        if isinstance(value, float) and isfinite(value):
             return str(round(value, 2))
         return str(value)
 
@@ -135,14 +149,16 @@ class RW:
         print("")
 
     def __isNumber(self, value) -> bool:
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if isinstance(value, float):
+            return isfinite(value)
+        return isinstance(value, int) and not isinstance(value, bool)
 
     def __findErrors(self, *checks):
         return [message for message in checks if message]
 
     def __checkRange(self, name, value, low=None, high=None):
         if not self.__isNumber(value):
-            return name + " must be a number, got " + str(value)
+            return name + " must be a finite number, got " + str(value)
         if (low is not None and value < low) or (high is not None and value > high):
             if high is None:
                 return name + " must be " + str(low) + " or more, got " + str(value)
@@ -170,8 +186,17 @@ class RW:
 
     def __checkVelocity(self, velocityPercentage, allowNegative=False):
         if allowNegative:
-            return self.__checkNotZero("Velocity", velocityPercentage, self.MAX_VELOCITY_PERCENTAGE)
+            error = self.__checkNotZero("Velocity", velocityPercentage, self.MAX_VELOCITY_PERCENTAGE)
+            if error:
+                return error
+            if abs(self.__percentageToUnits(velocityPercentage)) < 1:
+                return "Velocity must produce at least 1 degree per second"
+            return None
         return self.__checkRange("Velocity", velocityPercentage, 1, self.MAX_VELOCITY_PERCENTAGE)
+
+    def __checkAcceleration(self, name, value):
+        if type(value) is not int or not 1 <= value <= 10000:
+            return name + " must be an integer from 1 to 10000, got " + str(value)
 
     def __checkDegrees(self, degrees):
         return self.__checkNotZero("Degrees", degrees, self.MAX_TURN_DEGREES)
@@ -195,6 +220,17 @@ class RW:
     def __yaw(self):
         return motion_sensor.tilt_angles()[0] * self.YAW_SCALE
 
+    def __gyroCorrection(self, multiplier):
+        # Above twice the speed limit both wheels already saturate, even at full cruise.
+        limit = 2 * self.WHEEL_MAX_VELOCITY
+        return int(min(max(self.__yaw() * multiplier, -limit), limit))
+
+    def __driveCorrected(self, velocity, correction, acceleration):
+        limit = self.WHEEL_MAX_VELOCITY
+        left = int(min(max(velocity + correction, -limit), limit))
+        right = int(min(max(velocity - correction, -limit), limit))
+        motor_pair.move_tank(motor_pair.PAIR_1, left, right, acceleration=acceleration)
+
     async def __resetYaw(self):
         motion_sensor.reset_yaw(0)
         await runloop.sleep_ms(int(self.YAW_RESET_DELAY * 1000))
@@ -207,6 +243,14 @@ class RW:
         left, right = (velocity, inner) if degrees > 0 else (inner, velocity)
         motor_pair.move_tank(motor_pair.PAIR_1, left, right)
 
+    def __checkDriveStatus(self, status):
+        # A canceled command may already have been replaced by another drive command.
+        if status == motor.CANCELED:
+            raise RuntimeError("Drive movement was canceled")
+        if status in (motor.ERROR, motor.DISCONNECTED):
+            motor_pair.stop(motor_pair.PAIR_1)
+            raise OSError("Drive motor error or disconnection (status " + str(status) + ")")
+
     def __sensorPorts(self, leftPort, rightPort):
         return (self.PORTS["LEFT_SENSOR"] if leftPort is None else leftPort,
                 self.PORTS["RIGHT_SENSOR"] if rightPort is None else rightPort)
@@ -216,10 +260,13 @@ class RW:
             return color_sensor.reflection(sensorPort) < self.LIGHT_REFLECTIONS["BLACK"]
         return color_sensor.reflection(sensorPort) > self.LIGHT_REFLECTIONS["WHITE"]
 
-    def __lineFound(self, leftPort, rightPort, lineColor, bothSensorsOnLine) -> bool:
-        if bothSensorsOnLine:
-            return self.__onLine(leftPort, lineColor) and self.__onLine(rightPort, lineColor)
-        return self.__onLine(leftPort, lineColor) or self.__onLine(rightPort, lineColor)
+    def __lineTrigger(self, leftPort, rightPort, lineColor, bothSensorsOnLine):
+        if self.__onLine(leftPort, lineColor):
+            if not bothSensorsOnLine or self.__onLine(rightPort, lineColor):
+                return leftPort
+        elif not bothSensorsOnLine and self.__onLine(rightPort, lineColor):
+            return rightPort
+        return None
 
     def __sensorReadings(self, leftPort, rightPort):
         return [("Left Sensor Reflection", color_sensor.reflection(leftPort)), ("Right Sensor Reflection", color_sensor.reflection(rightPort))]
@@ -241,13 +288,15 @@ class RW:
             return
         velocity = int(self.__percentageToUnits(velocityPercentage))
 
-        motion_sensor.reset_yaw(0)
-        time.sleep(self.YAW_RESET_DELAY)
-        self.__turnWheels(degrees, turnType, velocity)
+        await self.__resetYaw()
+        try:
+            self.__turnWheels(degrees, turnType, velocity)
 
-        await runloop.until(lambda: self.__turnCompleted(degrees))
-        motor_pair.stop(motor_pair.PAIR_1)
-        self.__printResults("Turn", inputs, [("Actual Degrees Turned", self.__yaw())], callStartTime)
+            await runloop.until(lambda: self.__turnCompleted(degrees))
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Turn", inputs, [("Actual Degrees Turned", self.__yaw())], callStartTime)
 
     async def arcTurn(self, radiusInCm, degrees, velocityPercentage=None) -> None:
         if velocityPercentage is None:
@@ -256,6 +305,7 @@ class RW:
         inputs = [("Radius", radiusInCm), ("Degrees", degrees), ("Velocity", velocityPercentage)]
         errors = self.__findErrors(
             self.__checkRange("Radius", radiusInCm, low=0),
+            self.__checkAbove("Wheelbase", self.WHEEL_BASE_IN_CENTIMETERS, 0),
             self.__checkDegrees(degrees),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
         )
@@ -263,23 +313,28 @@ class RW:
             self.__printErrors("Arc Turn", inputs, errors, callStartTime)
             return
 
-        # Preserve the reference arc's calculation order and reset timing.
-        velocity = velocityPercentage / 100 * self.WHEEL_MAX_VELOCITY
+        # Preserve the reference arc's calculation order when converting to integer steering.
+        velocity = int(self.__percentageToUnits(velocityPercentage))
         halfWheelBase = self.WHEEL_BASE_IN_CENTIMETERS / 2.0
         innerWheelRadius = radiusInCm - halfWheelBase
         outerWheelRadius = radiusInCm + halfWheelBase
-        wheelRadiusRatio = innerWheelRadius / outerWheelRadius
+        wheelRadiusRatio = -1 if radiusInCm == 0 else innerWheelRadius / outerWheelRadius
 
         steering = int((1 - wheelRadiusRatio) * 50)
+        if steering == 0:
+            self.__printErrors("Arc Turn", inputs, ["Radius is too large for a nonzero steering command"], callStartTime)
+            return
         if degrees < 0:
             steering = -steering
 
-        motion_sensor.reset_yaw(0)
-        time.sleep(0.1)
-        motor_pair.move(motor_pair.PAIR_1, steering, velocity=int(velocity))
-        await runloop.until(lambda: self.__turnCompleted(degrees))
-        motor_pair.stop(motor_pair.PAIR_1)
-        self.__printResults("Arc Turn", inputs, [("Steering", steering), ("Actual Degrees Turned", self.__yaw())], callStartTime)
+        await self.__resetYaw()
+        try:
+            motor_pair.move(motor_pair.PAIR_1, steering, velocity=velocity)
+            await runloop.until(lambda: self.__turnCompleted(degrees))
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Arc Turn", inputs, [("Steering", steering), ("Actual Degrees Turned", self.__yaw())], callStartTime)
 
     async def proportionalTurn(self, degrees, turnType=None, velocityPercentage=None, timeout=None) -> None:
         turnType = self.DEFAULTS["TURN_TYPE"] if turnType is None else turnType
@@ -305,30 +360,32 @@ class RW:
             return
         settings = self.PROPORTIONAL_TURN[turnType]
 
-        motion_sensor.reset_yaw(0)
-        time.sleep(self.YAW_RESET_DELAY)
+        await self.__resetYaw()
         minTurnPower = self.WHEEL_MAX_VELOCITY * settings["MIN"]
         maxTurnPower = self.WHEEL_MAX_VELOCITY * settings["MAX"]
         turnStartTime = time.ticks_ms()
         result = "Timed Out"
 
-        while time.ticks_diff(time.ticks_ms(), turnStartTime) < timeout * 1000:
-            if degrees > 0:
-                turnError = degrees - self.__yaw()
-            else:
-                turnError = self.__yaw() - degrees
+        try:
+            while time.ticks_diff(time.ticks_ms(), turnStartTime) < timeout * 1000:
+                if degrees > 0:
+                    turnError = degrees - self.__yaw()
+                else:
+                    turnError = self.__yaw() - degrees
 
-            turnPower = turnError * velocityPercentage/100 * self.WHEEL_MAX_VELOCITY/settings["DIVISOR"]
+                turnPower = turnError * velocityPercentage/100 * self.WHEEL_MAX_VELOCITY/settings["DIVISOR"]
 
-            turnPower = max(minTurnPower, min(maxTurnPower, turnPower))
-            self.__turnWheels(degrees, turnType, int(turnPower))
+                turnPower = max(minTurnPower, min(maxTurnPower, turnPower))
+                self.__turnWheels(degrees, turnType, int(turnPower))
 
-            if self.__turnCompleted(degrees):
-                result = "Completed"
-                break
-
-        motor_pair.stop(motor_pair.PAIR_1)
-        self.__printResults("Proportional Turn", inputs, [("Result", result), ("Actual Degrees Turned", self.__yaw())], callStartTime)
+                if self.__turnCompleted(degrees):
+                    result = "Completed"
+                    break
+                await runloop.sleep_ms(0)
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Proportional Turn", inputs, [("Result", result), ("Actual Degrees Turned", self.__yaw())], callStartTime)
 
     async def moveForward(self, rotations, velocityPercentage=None, acceleration=None, deceleration=None) -> None:
         velocityPercentage = self.DEFAULTS["GENERAL_VELOCITY"] if velocityPercentage is None else velocityPercentage
@@ -345,6 +402,8 @@ class RW:
         errors = self.__findErrors(
             self.__checkNotZero(distanceLabel, rotations),
             self.__checkVelocity(velocityPercentage),
+            self.__checkAcceleration("Acceleration", acceleration),
+            self.__checkAcceleration("Deceleration", deceleration),
         )
         if errors:
             self.__printErrors("Move Forward", inputs, errors, callStartTime)
@@ -353,9 +412,16 @@ class RW:
         rotations = self.__toRotations(rotations)
         rightPort = self.PORTS["RIGHT_MOTOR"]
         startPosition = motor.relative_position(rightPort) if self.DEBUG else 0
-        await motor_pair.move_for_degrees(motor_pair.PAIR_1, int(rotations * self.DEGREES_PER_ROTATION), 0,
-                                          velocity=int(self.__percentageToUnits(velocityPercentage)), stop=motor.BRAKE,
-                                          acceleration=acceleration, deceleration=deceleration)
+        try:
+            status = await motor_pair.move_for_degrees(
+                motor_pair.PAIR_1, int(rotations * self.DEGREES_PER_ROTATION), 0,
+                velocity=int(self.__percentageToUnits(velocityPercentage)), stop=motor.BRAKE,
+                acceleration=acceleration, deceleration=deceleration,
+            )
+        except BaseException:
+            motor_pair.stop(motor_pair.PAIR_1)
+            raise
+        self.__checkDriveStatus(status)
         if self.DEBUG:
             travel = self.__travelResult(motor.relative_position(rightPort) - startPosition)
             self.__printResults("Move Forward", inputs, [travel], callStartTime)
@@ -377,6 +443,7 @@ class RW:
         errors = self.__findErrors(
             self.__checkNotZero(distanceLabel, rotations),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
+            self.__checkAcceleration("Acceleration", acceleration),
             self.__checkRange("Brake start", brakeStartPercentage, 0, 1),
             self.__checkBelow("Correction multiplier", correctionMultiplier, 0),
         )
@@ -393,18 +460,21 @@ class RW:
         degrees = rotations * self.DEGREES_PER_ROTATION
         motor.reset_relative_position(rightPort, 0)
         brakeStartDistance = degrees * brakeStartPercentage
-        endSpeed = self.WHEEL_MAX_VELOCITY * self.END_SPEED_PERCENTAGE
+        endSpeed = min(abs(velocity), self.WHEEL_MAX_VELOCITY * self.END_SPEED_PERCENTAGE)
 
-        while direction * motor.relative_position(rightPort) < direction * degrees:
-            correction = int(self.__yaw() * correctionMultiplier)
-            deceleration = 0
-            degreesTraveled = motor.relative_position(rightPort)
-            if direction * degreesTraveled > direction * brakeStartDistance:
-                deceleration = direction * min(abs(velocity) * degreesTraveled/degrees, abs(velocity) - endSpeed)
-            motor_pair.move_tank(motor_pair.PAIR_1, velocity + correction - int(deceleration), velocity - correction - int(deceleration), acceleration=acceleration)
-
-        motor_pair.stop(motor_pair.PAIR_1)
-        self.__printResults("Move Straight (Gyro)", inputs, [self.__travelResult(motor.relative_position(rightPort)), ("Ending Drift", self.__yaw())], callStartTime)
+        try:
+            while direction * motor.relative_position(rightPort) < direction * degrees:
+                correction = self.__gyroCorrection(correctionMultiplier)
+                deceleration = 0
+                degreesTraveled = motor.relative_position(rightPort)
+                if direction * degreesTraveled > direction * brakeStartDistance:
+                    deceleration = direction * min(abs(velocity) * degreesTraveled/degrees, abs(velocity) - endSpeed)
+                self.__driveCorrected(velocity - int(deceleration), correction, acceleration)
+                await runloop.sleep_ms(0)
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Move Straight (Gyro)", inputs, [self.__travelResult(motor.relative_position(rightPort)), ("Ending Drift", self.__yaw())], callStartTime)
 
     async def squareUpOnWall(self, seconds=None, velocityPercentage=None, acceleration=None, deceleration=None) -> None:
         seconds = self.DEFAULTS["WALL_SECONDS"] if seconds is None else seconds
@@ -421,15 +491,25 @@ class RW:
         errors = self.__findErrors(
             self.__checkAbove("Seconds", seconds, 0),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
+            self.__checkAcceleration("Acceleration", acceleration),
+            self.__checkAcceleration("Deceleration", deceleration),
         )
         if errors:
             self.__printErrors("Square Up On Wall", inputs, errors, callStartTime)
             return
 
         wallStartTime = time.ticks_ms()
-        await motor_pair.move_for_time(motor_pair.PAIR_1, int(seconds * 1000), 0, velocity=int(self.__percentageToUnits(velocityPercentage)),
-                                       stop=motor.BRAKE, acceleration=acceleration, deceleration=deceleration)
-        self.__printResults("Square Up On Wall", inputs, [("Actual Seconds", time.ticks_diff(time.ticks_ms(), wallStartTime) / 1000)], callStartTime)
+        try:
+            status = await motor_pair.move_for_time(
+                motor_pair.PAIR_1, int(seconds * 1000), 0, velocity=int(self.__percentageToUnits(velocityPercentage)),
+                stop=motor.BRAKE, acceleration=acceleration, deceleration=deceleration,
+            )
+        except BaseException:
+            motor_pair.stop(motor_pair.PAIR_1)
+            raise
+        self.__checkDriveStatus(status)
+        if self.DEBUG:
+            self.__printResults("Square Up On Wall", inputs, [("Actual Seconds", time.ticks_diff(time.ticks_ms(), wallStartTime) / 1000)], callStartTime)
 
     async def moveStraightUntilLine(self, lineColor, bothSensorsOnLine=False, velocityPercentage=None, acceleration=None,
                                     leftLightSensorPort=None, rightLightSensorPort=None) -> int:
@@ -449,17 +529,26 @@ class RW:
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
+            self.__checkAcceleration("Acceleration", acceleration),
         )
         if errors:
             self.__printErrors("Move Straight Until Line", inputs, errors, callStartTime)
             return -1
 
-        motor_pair.move(motor_pair.PAIR_1, 0, velocity=int(self.__percentageToUnits(velocityPercentage)), acceleration=acceleration)
-        await runloop.until(lambda: self.__lineFound(leftPort, rightPort, lineColor, bothSensorsOnLine))
-        triggeredSensorPort = leftPort if self.__onLine(leftPort, lineColor) else rightPort
+        triggeredSensorPort = None
 
-        motor_pair.stop(motor_pair.PAIR_1)
-        self.__printResults("Move Straight Until Line", inputs, [("Triggered Sensor", self.__portName(triggeredSensorPort))] + self.__sensorReadings(leftPort, rightPort), callStartTime)
+        def foundLine():
+            nonlocal triggeredSensorPort
+            triggeredSensorPort = self.__lineTrigger(leftPort, rightPort, lineColor, bothSensorsOnLine)
+            return triggeredSensorPort is not None
+
+        try:
+            motor_pair.move(motor_pair.PAIR_1, 0, velocity=int(self.__percentageToUnits(velocityPercentage)), acceleration=acceleration)
+            await runloop.until(foundLine)
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Move Straight Until Line", inputs, [("Triggered Sensor", self.__portName(triggeredSensorPort))] + self.__sensorReadings(leftPort, rightPort), callStartTime)
         return triggeredSensorPort
 
     async def moveStraightUntilLineGyro(self, lineColor, bothSensorsOnLine=False, velocityPercentage=None, acceleration=None, correctionMultiplier=None,
@@ -481,6 +570,7 @@ class RW:
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
+            self.__checkAcceleration("Acceleration", acceleration),
             self.__checkBelow("Correction multiplier", correctionMultiplier, 0),
         )
         if errors:
@@ -492,15 +582,19 @@ class RW:
         motor.reset_relative_position(motorPort, 0)
         velocity = int(self.__percentageToUnits(velocityPercentage))
 
-        while not self.__lineFound(leftPort, rightPort, lineColor, bothSensorsOnLine):
-            correction = int(self.__yaw() * correctionMultiplier)
-            motor_pair.move_tank(motor_pair.PAIR_1, velocity + correction, velocity - correction, acceleration=acceleration)
-            await runloop.sleep_ms(self.LOOP_DELAY_MS)
-
-        motor_pair.stop(motor_pair.PAIR_1)
-        triggeredSensorPort = leftPort if self.__onLine(leftPort, lineColor) else rightPort
-        self.__printResults("Move Straight Until Line (Gyro)", inputs, [("Triggered Sensor", self.__portName(triggeredSensorPort))] + self.__sensorReadings(leftPort, rightPort) +
-                         [self.__travelResult(motor.relative_position(motorPort)), ("Ending Drift", self.__yaw())], callStartTime)
+        try:
+            while True:
+                triggeredSensorPort = self.__lineTrigger(leftPort, rightPort, lineColor, bothSensorsOnLine)
+                if triggeredSensorPort is not None:
+                    break
+                correction = self.__gyroCorrection(correctionMultiplier)
+                self.__driveCorrected(velocity, correction, acceleration)
+                await runloop.sleep_ms(self.LOOP_DELAY_MS)
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("Move Straight Until Line (Gyro)", inputs, [("Triggered Sensor", self.__portName(triggeredSensorPort))] + self.__sensorReadings(leftPort, rightPort) +
+                             [self.__travelResult(motor.relative_position(motorPort)), ("Ending Drift", self.__yaw())], callStartTime)
         return triggeredSensorPort
 
     async def getSecondLightSensorOnLine(self, lineColor, velocityPercentage=None, acceleration=None,
@@ -516,20 +610,23 @@ class RW:
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
+            self.__checkAcceleration("Acceleration", acceleration),
         )
         if errors:
             self.__printErrors("Get Second Light Sensor On Line", inputs, errors, callStartTime)
             return
 
         velocity = int(self.__percentageToUnits(velocityPercentage))
-        if self.__onLine(leftPort, lineColor):
-            movingSensor = rightPort
-            motor_pair.move_tank(motor_pair.PAIR_1, 0, velocity, acceleration=acceleration)
-        else:
-            movingSensor = leftPort
-            motor_pair.move_tank(motor_pair.PAIR_1, velocity, 0, acceleration=acceleration)
-        await runloop.until(lambda: self.__onLine(movingSensor, lineColor))
-        motor_pair.stop(motor_pair.PAIR_1)
+        try:
+            if self.__onLine(leftPort, lineColor):
+                movingSensor = rightPort
+                motor_pair.move_tank(motor_pair.PAIR_1, 0, velocity, acceleration=acceleration)
+            else:
+                movingSensor = leftPort
+                motor_pair.move_tank(motor_pair.PAIR_1, velocity, 0, acceleration=acceleration)
+            await runloop.until(lambda: self.__onLine(movingSensor, lineColor))
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
         if self.DEBUG:
             self.__printResults("Get Second Light Sensor On Line", inputs, self.__sensorReadings(leftPort, rightPort), callStartTime)
 
@@ -550,27 +647,37 @@ class RW:
         errors = self.__findErrors(
             self.__checkOneOf("Line color", lineColor, self.LINE_COLOR_NAMES),
             self.__checkVelocity(velocityPercentage, allowNegative=True),
+            self.__checkAcceleration("Acceleration", acceleration),
         )
         if errors:
             self.__printErrors("Square Up On Line", inputs, errors, callStartTime)
             return
 
         velocity = self.__percentageToUnits(velocityPercentage)
-        motor.run(self.PORTS["LEFT_MOTOR"], int(-velocity), acceleration=acceleration)
-        motor.run(self.PORTS["RIGHT_MOTOR"], int(velocity), acceleration=acceleration)
+        leftMotor, rightMotor = self.PORTS["LEFT_MOTOR"], self.PORTS["RIGHT_MOTOR"]
+        try:
+            motor.run(leftMotor, int(-velocity), acceleration=acceleration)
+            motor.run(rightMotor, int(velocity), acceleration=acceleration)
+            leftSensorFoundLine = False
+            rightSensorFoundLine = False
+            while not leftSensorFoundLine or not rightSensorFoundLine:
+                if not leftSensorFoundLine and self.__onLine(leftPort, lineColor):
+                    motor.stop(leftMotor)
+                    leftSensorFoundLine = True
+                if not rightSensorFoundLine and self.__onLine(rightPort, lineColor):
+                    motor.stop(rightMotor)
+                    rightSensorFoundLine = True
+                if not (leftSensorFoundLine and rightSensorFoundLine):
+                    await runloop.sleep_ms(0)
+        except BaseException:
+            try:
+                motor.stop(leftMotor)
+            finally:
+                motor.stop(rightMotor)
+            raise
 
-        leftSensorFoundLine = False
-        rightSensorFoundLine = False
-
-        while not leftSensorFoundLine or not rightSensorFoundLine:
-            if not leftSensorFoundLine and self.__onLine(leftPort, lineColor):
-                motor.stop(self.PORTS["LEFT_MOTOR"])
-                leftSensorFoundLine = True
-            if not rightSensorFoundLine and self.__onLine(rightPort, lineColor):
-                motor.stop(self.PORTS["RIGHT_MOTOR"])
-                rightSensorFoundLine = True
-
-        self.__printResults("Square Up On Line", inputs, self.__sensorReadings(leftPort, rightPort), callStartTime)
+        if self.DEBUG:
+            self.__printResults("Square Up On Line", inputs, self.__sensorReadings(leftPort, rightPort), callStartTime)
 
     async def pidBlackLineFollow(self, rotations, sensorPort, midPointReflectionPercentage, edgeToFollow, proportionalCoef=None, integralCoef=None, derivativeCoef=None, velocityPercentage=None, acceleration=None) -> None:
         proportionalCoef = self.DEFAULTS["PID_P"] if proportionalCoef is None else proportionalCoef
@@ -594,6 +701,10 @@ class RW:
         errors = self.__findErrors(
             self.__checkNotZero(distanceLabel, rotations),
             self.__checkVelocity(velocityPercentage),
+            self.__checkAcceleration("Acceleration", acceleration),
+            self.__checkRange("P", proportionalCoef),
+            self.__checkRange("I", integralCoef),
+            self.__checkRange("D", derivativeCoef),
             self.__checkRange("Midpoint reflection", midPointReflectionPercentage, 0, 100),
             self.__checkOneOf("Edge", edgeToFollow, (self.BLACK_LINE_LEFT_EDGE, self.BLACK_LINE_RIGHT_EDGE)),
         )
@@ -611,24 +722,24 @@ class RW:
         lastError = 0.0
         integral = 0.0
 
-        while direction * motor.relative_position(rightPort) < abs(degreesToMove):
-            error = midPointReflectionPercentage - color_sensor.reflection(sensorPort)
-            integral = max(-self.INTEGRAL_LIMIT, min(self.INTEGRAL_LIMIT, integral + error))
-            derivative = error - lastError
-            lastError = error
+        try:
+            while direction * motor.relative_position(rightPort) < abs(degreesToMove):
+                error = midPointReflectionPercentage - color_sensor.reflection(sensorPort)
+                integral = max(-self.INTEGRAL_LIMIT, min(self.INTEGRAL_LIMIT, integral + error))
+                derivative = error - lastError
+                lastError = error
 
-            turnCorrectionPercentage = proportionalCoef * error + integralCoef * integral + derivativeCoef * derivative
-            turnCorrectionAmount = self.__percentageToUnits(turnCorrectionPercentage) * direction
+                turnCorrectionPercentage = proportionalCoef * error + integralCoef * integral + derivativeCoef * derivative
+                turnCorrectionAmount = self.__percentageToUnits(turnCorrectionPercentage) * direction
 
-            if edgeToFollow == self.BLACK_LINE_RIGHT_EDGE:
-                motor_pair.move_tank(motor_pair.PAIR_1, int(velocity + turnCorrectionAmount), int(velocity - turnCorrectionAmount), acceleration=acceleration)
-            else:
-                motor_pair.move_tank(motor_pair.PAIR_1, int(velocity - turnCorrectionAmount), int(velocity + turnCorrectionAmount), acceleration=acceleration)
-            if self.PID_LOOP_DELAY_MS:
+                if edgeToFollow == self.BLACK_LINE_LEFT_EDGE:
+                    turnCorrectionAmount = -turnCorrectionAmount
+                self.__driveCorrected(velocity, turnCorrectionAmount, acceleration)
                 await runloop.sleep_ms(self.PID_LOOP_DELAY_MS)
-
-        motor_pair.stop(motor_pair.PAIR_1)
-        self.__printResults("PID Black Line Follow", inputs, [self.__travelResult(motor.relative_position(rightPort)), ("Final Sensor Reflection", color_sensor.reflection(sensorPort))], callStartTime)
+        finally:
+            motor_pair.stop(motor_pair.PAIR_1)
+        if self.DEBUG:
+            self.__printResults("PID Black Line Follow", inputs, [self.__travelResult(motor.relative_position(rightPort)), ("Final Sensor Reflection", color_sensor.reflection(sensorPort))], callStartTime)
 
     async def thatWasEasy(self, missionNumber=None):
         if not self.DEBUG:
@@ -645,7 +756,6 @@ async def selectMission(robot, missions, colors, calibrate=False):
     """Select a mission with the arrows and start it with the Bluetooth button."""
     alphabet = "ABCDEFGHIJKLMN"
     selected = 0
-    rightSensor = robot.PORTS["RIGHT_SENSOR"]
     reflectionSlot = -2 if calibrate else -1
 
     def setButtonColors():
@@ -668,13 +778,11 @@ async def selectMission(robot, missions, colors, calibrate=False):
                     await mission(robot)
             elif selected == reflectionSlot:
                 print("Checking right light sensor reflection.")
-                light_matrix.write(str(color_sensor.reflection(rightSensor)), 100, 700)
+                light_matrix.write(str(robot.readReflection()), 100, 700)
                 print("Black light reflection is: ", robot.LIGHT_REFLECTIONS["BLACK"])
             elif calibrate and selected == -1:
                 print("Calibrating black reflection on right light sensor.")
-                threshold = color_sensor.reflection(rightSensor) + 5
-                robot.LIGHT_REFLECTIONS = dict(robot.LIGHT_REFLECTIONS)
-                robot.LIGHT_REFLECTIONS["BLACK"] = threshold
+                threshold = robot.calibrateBlackLine()
                 print("Black light reflection is: ", threshold)
                 light_matrix.write(str(threshold))
                 sound.beep(freq=1000, volume=100, duration=250)
@@ -683,7 +791,7 @@ async def selectMission(robot, missions, colors, calibrate=False):
             await runloop.sleep_ms(robot.LOOP_DELAY_MS)
             continue
 
-        time.sleep(0.25)
+        await runloop.sleep_ms(250)
         selected += step
         light_matrix.write(alphabet[selected % len(alphabet)])
         setButtonColors()
