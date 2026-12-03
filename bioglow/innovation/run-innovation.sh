@@ -73,4 +73,8 @@ echo "Uploading $source_name to ${ports[0]}…"
 "$cli" upload --fqbn "$fqbn" --port "${ports[0]}" --input-dir "$work_dir/build" "$sketch"
 echo "Opening live Water Display…"
 # Let the display rediscover the board if its USB port changes after upload.
-bash "$project_dir/run-water-display.sh"
+if [[ "$source_name" == innovation_noturbidity.cpp ]]; then
+  bash "$project_dir/run-water-display.sh" --no-turbidity
+else
+  bash "$project_dir/run-water-display.sh"
+fi
