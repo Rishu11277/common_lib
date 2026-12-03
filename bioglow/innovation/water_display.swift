@@ -33,7 +33,7 @@ enum Display: Equatable {
 
 struct SensorReadings {
     let temperature: Double?
-    let conductivity: Double?
+    let tds: Double?
     let turbidity: Double?
 
     init(line: String) {
@@ -45,8 +45,7 @@ struct SensorReadings {
             return value
         }
         temperature = reading(0)
-        // GravityTDS reports TDS = 0.5 × conductivity compensated to 25 °C.
-        conductivity = reading(1).map { $0 / 0.5 }
+        tds = reading(1)
         turbidity = reading(2)
     }
 
@@ -56,7 +55,7 @@ struct SensorReadings {
         }
         var lines = [
             "Temperature: " + value(temperature, "°C"),
-            "Electrical conductivity (25 °C): " + value(conductivity, "µS/cm"),
+            "Total dissolved solids (TDS): " + value(tds, "ppm"),
         ]
         if showTurbidity { lines.append("Turbidity: " + value(turbidity, "NTU")) }
         return lines.joined(separator: "\n")
@@ -73,12 +72,13 @@ if CommandLine.arguments.dropFirst().first == "--self-test" {
     }
     precondition(Display(line: "Startup gate commands | Dirty: 90 deg | Clean: 0 deg") == nil)
     let readings = SensorReadings(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V)")
-    precondition(readings.temperature == 20 && readings.conductivity == 500 && readings.turbidity == 10)
+    precondition(readings.temperature == 20 && readings.tds == 250 && readings.turbidity == 10)
+    precondition(readings.summary(showTurbidity: true).contains("Total dissolved solids (TDS): 250.0 ppm"))
     precondition(readings.summary(showTurbidity: true).contains("Turbidity: 10.0 NTU"))
     precondition(!readings.summary(showTurbidity: false).contains("Turbidity"))
     let unknown = SensorReadings(line: "Temp: UNKNOWN C | TDS: UNKNOWN ppm | Turbidity: UNKNOWN NTU")
-    precondition(unknown.temperature == nil && unknown.conductivity == nil && unknown.turbidity == nil)
-    print("Status, sensor parsing, conductivity conversion, and display mode tests passed.")
+    precondition(unknown.temperature == nil && unknown.tds == nil && unknown.turbidity == nil)
+    print("Status, sensor parsing, TDS units, and display mode tests passed.")
     exit(0)
 }
 
