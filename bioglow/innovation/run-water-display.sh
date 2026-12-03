@@ -11,6 +11,19 @@ if ! xcode-select -p >/dev/null 2>&1; then
 fi
 
 display_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-display_cache="$(mktemp -d)"
-trap 'rm -rf -- "$display_cache"' EXIT
-swift -module-cache-path "$display_cache" "$display_dir/water_display.swift" "$@"
+display_cache="${RUNOFF_DISPLAY_CACHE:-$HOME/Library/Caches/org.runoffrelay.water-display}"
+umask 077
+mkdir -p "$display_cache/modules"
+display_source="$display_dir/water_display.swift"
+display_key="$( { shasum -a 256 < "$display_source"; uname -m; sw_vers -buildVersion; xcode-select -p; } | shasum -a 256 )"
+display_binary="$display_cache/water-display-${display_key%% *}"
+if [[ ! -x "$display_binary" ]]; then
+  echo "Building Water Display (first launch only for this version)…"
+  display_build="$(mktemp -d "$display_cache/build.XXXXXXXX")"
+  trap 'rm -rf -- "$display_build"' EXIT
+  swiftc -module-cache-path "$display_cache/modules" "$display_source" -o "$display_build/water-display"
+  mv -f "$display_build/water-display" "$display_binary"
+  rmdir "$display_build"
+  trap - EXIT
+fi
+exec "$display_binary" "$@"
