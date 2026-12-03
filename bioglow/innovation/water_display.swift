@@ -1,1 +1,155 @@
-Ly8gUnVuIG9uIG1hY09TOiBzd2lmdCB3YXRlcl9kaXNwbGF5LnN3aWZ0IFsgL2Rldi9jdS51c2Jtb2RlbS4uLiBdCi8vIENsb3NlIEFyZHVpbm8gU2VyaWFsIE1vbml0b3IgZmlyc3QuIEVzYyBxdWl0czsgLS1kZW1vIGN5Y2xlcyBzaW11bGF0ZWQgc3RhdGVzLgppbXBvcnQgQXBwS2l0CmltcG9ydCBEYXJ3aW4KCmVudW0gRGlzcGxheTogRXF1YXRhYmxlIHsKICAgIGNhc2Ugd2FpdGluZywgbG9zdCwgZGlydHksIGNsZWFuLCB1bmtub3duCgogICAgaW5pdD8obGluZTogU3RyaW5nKSB7CiAgICAgICAgbGV0IGZpZWxkcyA9IGxpbmUuY29tcG9uZW50cyhzZXBhcmF0ZWRCeTogIiB8ICIpCiAgICAgICAgZ3VhcmQgZmllbGRzLmNvdW50ID09IDYsIGZpZWxkc1swXS5oYXNQcmVmaXgoIlRlbXA6ICIpLAogICAgICAgICAgICAgIGZpZWxkc1sxXS5oYXNQcmVmaXgoIlREUzogIiksIGZpZWxkc1syXS5oYXNQcmVmaXgoIlR1cmJpZGl0eTogIiksCiAgICAgICAgICAgICAgZmllbGRzWzRdLmhhc1ByZWZpeCgiRGlydHk6ICIpLCBmaWVsZHNbNV0uaGFzUHJlZml4KCJDbGVhbjogIikKICAgICAgICBlbHNlIHsgcmV0dXJuIG5pbCB9CiAgICAgICAgc3dpdGNoIGZpZWxkc1szXSB7CiAgICAgICAgY2FzZSAiQkFEIjogc2VsZiA9IC5kaXJ0eQogICAgICAgIGNhc2UgIkdPT0QiOiBzZWxmID0gLmNsZWFuCiAgICAgICAgY2FzZSAiVU5LTk9XTiIsICJVTktOT1dOL0dPT0QiLCAiVU5LTk9XTi9CQUQiOiBzZWxmID0gLnVua25vd24KICAgICAgICBkZWZhdWx0OiByZXR1cm4gbmlsCiAgICAgICAgfQogICAgfQoKICAgIHZhciBhcHBlYXJhbmNlOiAoU3RyaW5nLCBOU0NvbG9yLCBOU0NvbG9yKSB7CiAgICAgICAgc3dpdGNoIHNlbGYgewogICAgICAgIGNhc2UgLmRpcnR5OiByZXR1cm4gKCJESVJFQ1QgV0FURVIgVE8gUkVURU5USU9OIFBPTkQiLCAuaW5pdChzcmdiUmVkOiAwLjcyLCBncmVlbjogMC4wNCwgYmx1ZTogMC4wOCwgYWxwaGE6IDEpLCAud2hpdGUpCiAgICAgICAgY2FzZSAuY2xlYW46IHJldHVybiAoIkRJUkVDVCBXQVRFUiBUTyBOT1JNQUwgRFJBSU5BR0UgUk9VVEUiLCAuaW5pdChzcmdiUmVkOiAwLjAyLCBncmVlbjogMC40MCwgYmx1ZTogMC4yMiwgYWxwaGE6IDEpLCAud2hpdGUpCiAgICAgICAgY2FzZSAudW5rbm93bjogcmV0dXJuICgiVU5LTk9XTiwgRElSRUNUIFRPIE5PUk1BTCBEUkFJTkFHRSBST1VURSIsIC5pbml0KHNyZ2JSZWQ6IDEsIGdyZWVuOiAwLjgzLCBibHVlOiAwLjIwLCBhbHBoYTogMSksIC5ibGFjaykKICAgICAgICBjYXNlIC53YWl0aW5nOiByZXR1cm4gKCJXQUlUSU5HIEZPUiBBUkRVSU5PIiwgLmRhcmtHcmF5LCAud2hpdGUpCiAgICAgICAgY2FzZSAubG9zdDogcmV0dXJuICgiQ09OTkVDVElPTiBMT1NUIiwgLmRhcmtHcmF5LCAud2hpdGUpCiAgICAgICAgfQogICAgfQp9CgppZiBDb21tYW5kTGluZS5hcmd1bWVudHMuZHJvcEZpcnN0KCkuZmlyc3QgPT0gIi0tc2VsZi10ZXN0IiB7CiAgICBsZXQgY2FzZXM6IFsoU3RyaW5nLCBEaXNwbGF5KV0gPSBbCiAgICAgICAgKCJHT09EIiwgLmNsZWFuKSwgKCJCQUQiLCAuZGlydHkpLCAoIlVOS05PV04iLCAudW5rbm93biksCiAgICAgICAgKCJVTktOT1dOL0dPT0QiLCAudW5rbm93biksICgiVU5LTk9XTi9CQUQiLCAudW5rbm93bikKICAgIF0KICAgIGZvciAoc3RhdHVzLCBleHBlY3RlZCkgaW4gY2FzZXMgewogICAgICAgIHByZWNvbmRpdGlvbihEaXNwbGF5KGxpbmU6ICJUZW1wOiAyMCBDIHwgVERTOiAyNTAgcHBtIHwgVHVyYmlkaXR5OiAxMCBOVFUgKDQuMSBWKSB8IFwoc3RhdHVzKSB8IERpcnR5OiA5MCBkZWcgfCBDbGVhbjogMCBkZWciKSA9PSBleHBlY3RlZCkKICAgIH0KICAgIHByZWNvbmRpdGlvbihEaXNwbGF5KGxpbmU6ICJTdGFydHVwIGdhdGUgY29tbWFuZHMgfCBEaXJ0eTogOTAgZGVnIHwgQ2xlYW46IDAgZGVnIikgPT0gbmlsKQogICAgcHJpbnQoIkFsbCBmaXZlIHN0YXR1c2VzIGFuZCBzdGFydHVwIGZpbHRlcmluZyBwYXNzZWQuIikKICAgIGV4aXQoMCkKfQoKZmluYWwgY2xhc3MgU2NyZWVuOiBOU1dpbmRvdyB7CiAgICBvdmVycmlkZSB2YXIgY2FuQmVjb21lS2V5OiBCb29sIHsgdHJ1ZSB9CiAgICBvdmVycmlkZSBmdW5jIGtleURvd24od2l0aCBldmVudDogTlNFdmVudCkgewogICAgICAgIGlmIGV2ZW50LmtleUNvZGUgPT0gNTMgeyBOU0FwcC50ZXJtaW5hdGUobmlsKSB9CiAgICAgICAgZWxzZSB7IHN1cGVyLmtleURvd24od2l0aDogZXZlbnQpIH0KICAgIH0KfQoKZmluYWwgY2xhc3MgTW9uaXRvciB7CiAgICBsZXQgd2luZG93OiBTY3JlZW4KICAgIGxldCBsYWJlbCA9IE5TVGV4dEZpZWxkKHdyYXBwaW5nTGFiZWxXaXRoU3RyaW5nOiAiIikKICAgIGxldCBhcmd1bWVudCA9IENvbW1hbmRMaW5lLmFyZ3VtZW50cy5kcm9wRmlyc3QoKS5maXJzdAogICAgdmFyIHN0YXRlOiBEaXNwbGF5PwogICAgdmFyIGZkOiBJbnQzMiA9IC0xCiAgICB2YXIgYnVmZmVyID0gRGF0YSgpCiAgICB2YXIgbGFzdFJlYWRpbmc6IFRpbWVJbnRlcnZhbD8KICAgIHZhciByZXRyeUF0OiBUaW1lSW50ZXJ2YWwgPSAwCiAgICB2YXIgZGVtb1N0YXJ0ID0gUHJvY2Vzc0luZm8ucHJvY2Vzc0luZm8uc3lzdGVtVXB0aW1lCgogICAgaW5pdCgpIHsKICAgICAgICBsZXQgZnJhbWUgPSBOU1NjcmVlbi5tYWluPy5mcmFtZSA/PyBOU1JlY3QoeDogMCwgeTogMCwgd2lkdGg6IDEwMDAsIGhlaWdodDogNzAwKQogICAgICAgIHdpbmRvdyA9IFNjcmVlbihjb250ZW50UmVjdDogZnJhbWUsIHN0eWxlTWFzazogLmJvcmRlcmxlc3MsIGJhY2tpbmc6IC5idWZmZXJlZCwgZGVmZXI6IGZhbHNlKQogICAgICAgIHdpbmRvdy5sZXZlbCA9IE5TV2luZG93LkxldmVsKHJhd1ZhbHVlOiBOU1dpbmRvdy5MZXZlbC5tYWluTWVudS5yYXdWYWx1ZSArIDEpCiAgICAgICAgbGFiZWwuYWxpZ25tZW50ID0gLmNlbnRlcgogICAgICAgIGxhYmVsLm1heGltdW1OdW1iZXJPZkxpbmVzID0gMAogICAgICAgIGxhYmVsLmZvbnQgPSAuc3lzdGVtRm9udChvZlNpemU6IG1pbihmcmFtZS53aWR0aCAvIDE2LCBmcmFtZS5oZWlnaHQgLyA2KSwgd2VpZ2h0OiAuaGVhdnkpCiAgICAgICAgbGFiZWwudHJhbnNsYXRlc0F1dG9yZXNpemluZ01hc2tJbnRvQ29uc3RyYWludHMgPSBmYWxzZQogICAgICAgIGxldCBjb250ZW50ID0gd2luZG93LmNvbnRlbnRWaWV3IQogICAgICAgIGNvbnRlbnQuYWRkU3VidmlldyhsYWJlbCkKICAgICAgICBOU0xheW91dENvbnN0cmFpbnQuYWN0aXZhdGUoWwogICAgICAgICAgICBsYWJlbC5jZW50ZXJYQW5jaG9yLmNvbnN0cmFpbnQoZXF1YWxUbzogY29udGVudC5jZW50ZXJYQW5jaG9yKSwKICAgICAgICAgICAgbGFiZWwuY2VudGVyWUFuY2hvci5jb25zdHJhaW50KGVxdWFsVG86IGNvbnRlbnQuY2VudGVyWUFuY2hvciksCiAgICAgICAgICAgIGxhYmVsLndpZHRoQW5jaG9yLmNvbnN0cmFpbnQoZXF1YWxUbzogY29udGVudC53aWR0aEFuY2hvciwgbXVsdGlwbGllcjogMC44NiksCiAgICAgICAgXSkKICAgICAgICBzaG93KC53YWl0aW5nKQogICAgICAgIHdpbmRvdy5tYWtlS2V5QW5kT3JkZXJGcm9udChuaWwpCiAgICB9CgogICAgZnVuYyBzaG93KF8gbmV4dDogRGlzcGxheSkgewogICAgICAgIGd1YXJkIHN0YXRlICE9IG5leHQgZWxzZSB7IHJldHVybiB9CiAgICAgICAgc3RhdGUgPSBuZXh0CiAgICAgICAgbGV0IChtZXNzYWdlLCBiYWNrZ3JvdW5kLCBmb3JlZ3JvdW5kKSA9IG5leHQuYXBwZWFyYW5jZQogICAgICAgIHdpbmRvdy5iYWNrZ3JvdW5kQ29sb3IgPSBiYWNrZ3JvdW5kCiAgICAgICAgbGFiZWwudGV4dENvbG9yID0gZm9yZWdyb3VuZAogICAgICAgIGxhYmVsLnN0cmluZ1ZhbHVlID0gbWVzc2FnZQogICAgfQoKICAgIGZ1bmMgY29ubmVjdCgpIHsKICAgICAgICBsZXQgZGV2aWNlcyA9ICgodHJ5PyBGaWxlTWFuYWdlci5kZWZhdWx0LmNvbnRlbnRzT2ZEaXJlY3RvcnkoYXRQYXRoOiAiL2RldiIpKSA/PyBbXSkKICAgICAgICAgICAgLmZpbHRlciB7ICQwLmhhc1ByZWZpeCgiY3UudXNibW9kZW0iKSB9LnNvcnRlZCgpCiAgICAgICAgZ3VhcmQgbGV0IHBhdGggPSBhcmd1bWVudCA/PyAoZGV2aWNlcy5jb3VudCA9PSAxID8gIi9kZXYvIiArIGRldmljZXNbMF0gOiBuaWwpCiAgICAgICAgZWxzZSB7IHJldHVybiB9CiAgICAgICAgZ3VhcmQgcGF0aC5oYXNQcmVmaXgoIi9kZXYvY3UuIikgZWxzZSB7IHJldHVybiB9CiAgICAgICAgbGV0IGNhbmRpZGF0ZSA9IG9wZW4ocGF0aCwgT19SRFdSIHwgT19OT0NUVFkgfCBPX05PTkJMT0NLKQogICAgICAgIGd1YXJkIGNhbmRpZGF0ZSA+PSAwIGVsc2UgeyByZXR1cm4gfQogICAgICAgIHZhciBzZXR0aW5ncyA9IHRlcm1pb3MoKQogICAgICAgIGd1YXJkIHRjZ2V0YXR0cihjYW5kaWRhdGUsICZzZXR0aW5ncykgPT0gMCBlbHNlIHsgY2xvc2UoY2FuZGlkYXRlKTsgcmV0dXJuIH0KICAgICAgICBjZm1ha2VyYXcoJnNldHRpbmdzKQogICAgICAgIHNldHRpbmdzLmNfY2ZsYWcgfD0gdGNmbGFnX3QoQ0xPQ0FMIHwgQ1JFQUQpCiAgICAgICAgZ3VhcmQgY2ZzZXRzcGVlZCgmc2V0dGluZ3MsIHNwZWVkX3QoQjExNTIwMCkpID09IDAsCiAgICAgICAgICAgICAgdGNzZXRhdHRyKGNhbmRpZGF0ZSwgVENTQU5PVywgJnNldHRpbmdzKSA9PSAwCiAgICAgICAgZWxzZSB7IGNsb3NlKGNhbmRpZGF0ZSk7IHJldHVybiB9CiAgICAgICAgdGNmbHVzaChjYW5kaWRhdGUsIFRDSUZMVVNIKQogICAgICAgIGZkID0gY2FuZGlkYXRlCiAgICB9CgogICAgZnVuYyB0aWNrKCkgewogICAgICAgIGxldCBub3cgPSBQcm9jZXNzSW5mby5wcm9jZXNzSW5mby5zeXN0ZW1VcHRpbWUKICAgICAgICBpZiBhcmd1bWVudCA9PSAiLS1kZW1vIiB7CiAgICAgICAgICAgIGxldCBzdGF0ZXM6IFtEaXNwbGF5XSA9IFsuZGlydHksIC5jbGVhbiwgLnVua25vd24sIC5sb3N0XQogICAgICAgICAgICBzaG93KHN0YXRlc1tJbnQoKG5vdyAtIGRlbW9TdGFydCkgLyAzKSAlIHN0YXRlcy5jb3VudF0pCiAgICAgICAgICAgIHJldHVybgogICAgICAgIH0KICAgICAgICBpZiBmZCA8IDAsIG5vdyA+PSByZXRyeUF0IHsKICAgICAgICAgICAgcmV0cnlBdCA9IG5vdyArIDEKICAgICAgICAgICAgY29ubmVjdCgpCiAgICAgICAgfQogICAgICAgIGlmIGZkID49IDAgewogICAgICAgICAgICB2YXIgYnl0ZXMgPSBbVUludDhdKHJlcGVhdGluZzogMCwgY291bnQ6IDQwOTYpCiAgICAgICAgICAgIGxldCBjb3VudCA9IGJ5dGVzLndpdGhVbnNhZmVNdXRhYmxlQnl0ZXMgeyBEYXJ3aW4ucmVhZChmZCwgJDAuYmFzZUFkZHJlc3MhLCAkMC5jb3VudCkgfQogICAgICAgICAgICBpZiBjb3VudCA+IDAgewogICAgICAgICAgICAgICAgYnVmZmVyLmFwcGVuZChjb250ZW50c09mOiBieXRlcy5wcmVmaXgoY291bnQpKQogICAgICAgICAgICAgICAgd2hpbGUgbGV0IGVuZCA9IGJ1ZmZlci5maXJzdEluZGV4KG9mOiAxMCkgewogICAgICAgICAgICAgICAgICAgIGxldCBsaW5lID0gU3RyaW5nKGRlY29kaW5nOiBidWZmZXJbLi48ZW5kXSwgYXM6IFVURjguc2VsZikKICAgICAgICAgICAgICAgICAgICAgICAgLnRyaW1taW5nQ2hhcmFjdGVycyhpbjogLndoaXRlc3BhY2VzQW5kTmV3bGluZXMpCiAgICAgICAgICAgICAgICAgICAgYnVmZmVyLnJlbW92ZVN1YnJhbmdlKC4uLmVuZCkKICAgICAgICAgICAgICAgICAgICBpZiBsZXQgcmVhZGluZyA9IERpc3BsYXkobGluZTogbGluZSkgewogICAgICAgICAgICAgICAgICAgICAgICBsYXN0UmVhZGluZyA9IG5vdwogICAgICAgICAgICAgICAgICAgICAgICBzaG93KHJlYWRpbmcpCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgaWYgYnVmZmVyLmNvdW50ID4gNDA5NiB7IGJ1ZmZlci5yZW1vdmVBbGwoKSB9CiAgICAgICAgICAgIH0gZWxzZSBpZiBjb3VudCA8IDAsIGVycm5vICE9IEVBR0FJTiAmJiBlcnJubyAhPSBFV09VTERCTE9DSyAmJiBlcnJubyAhPSBFSU5UUiB7CiAgICAgICAgICAgICAgICBjbG9zZShmZCkKICAgICAgICAgICAgICAgIGZkID0gLTEKICAgICAgICAgICAgICAgIGJ1ZmZlci5yZW1vdmVBbGwoKQogICAgICAgICAgICAgICAgaWYgbGFzdFJlYWRpbmcgIT0gbmlsIHsgc2hvdygubG9zdCkgfQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIGlmIGxldCBsYXN0UmVhZGluZywgbm93IC0gbGFzdFJlYWRpbmcgPj0gNSB7IHNob3coLmxvc3QpIH0KICAgIH0KfQoKbGV0IGFwcCA9IE5TQXBwbGljYXRpb24uc2hhcmVkCmFwcC5zZXRBY3RpdmF0aW9uUG9saWN5KC5yZWd1bGFyKQpsZXQgbW9uaXRvciA9IE1vbml0b3IoKQphcHAuYWN0aXZhdGUoaWdub3JpbmdPdGhlckFwcHM6IHRydWUpClRpbWVyLnNjaGVkdWxlZFRpbWVyKHdpdGhUaW1lSW50ZXJ2YWw6IDAuMTAsIHJlcGVhdHM6IHRydWUpIHsgXyBpbiBtb25pdG9yLnRpY2soKSB9CmFwcC5ydW4oKQo=
+// Run on macOS: swift water_display.swift [ /dev/cu.usbmodem... ]
+// Close Arduino Serial Monitor first. Esc quits; --demo cycles simulated states.
+import AppKit
+import Darwin
+
+enum Display: Equatable {
+    case waiting, lost, dirty, clean, unknown
+
+    init?(line: String) {
+        let fields = line.components(separatedBy: " | ")
+        guard fields.count == 6, fields[0].hasPrefix("Temp: "),
+              fields[1].hasPrefix("TDS: "), fields[2].hasPrefix("Turbidity: "),
+              fields[4].hasPrefix("Dirty: "), fields[5].hasPrefix("Clean: ")
+        else { return nil }
+        switch fields[3] {
+        case "BAD": self = .dirty
+        case "GOOD": self = .clean
+        case "UNKNOWN", "UNKNOWN/GOOD", "UNKNOWN/BAD": self = .unknown
+        default: return nil
+        }
+    }
+
+    var appearance: (String, NSColor, NSColor) {
+        switch self {
+        case .dirty: return ("DIRECT WATER TO RETENTION POND", .init(srgbRed: 0.72, green: 0.04, blue: 0.08, alpha: 1), .white)
+        case .clean: return ("DIRECT WATER TO NORMAL DRAINAGE ROUTE", .init(srgbRed: 0.02, green: 0.40, blue: 0.22, alpha: 1), .white)
+        case .unknown: return ("UNKNOWN, DIRECT TO NORMAL DRAINAGE ROUTE", .init(srgbRed: 1, green: 0.83, blue: 0.20, alpha: 1), .black)
+        case .waiting: return ("WAITING FOR ARDUINO", .darkGray, .white)
+        case .lost: return ("CONNECTION LOST", .darkGray, .white)
+        }
+    }
+}
+
+if CommandLine.arguments.dropFirst().first == "--self-test" {
+    let cases: [(String, Display)] = [
+        ("GOOD", .clean), ("BAD", .dirty), ("UNKNOWN", .unknown),
+        ("UNKNOWN/GOOD", .unknown), ("UNKNOWN/BAD", .unknown)
+    ]
+    for (status, expected) in cases {
+        precondition(Display(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V) | \(status) | Dirty: 90 deg | Clean: 0 deg") == expected)
+    }
+    precondition(Display(line: "Startup gate commands | Dirty: 90 deg | Clean: 0 deg") == nil)
+    print("All five statuses and startup filtering passed.")
+    exit(0)
+}
+
+final class Screen: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { NSApp.terminate(nil) }
+        else { super.keyDown(with: event) }
+    }
+}
+
+final class Monitor {
+    let window: Screen
+    let label = NSTextField(wrappingLabelWithString: "")
+    let argument = CommandLine.arguments.dropFirst().first
+    var state: Display?
+    var fd: Int32 = -1
+    var buffer = Data()
+    var lastReading: TimeInterval?
+    var retryAt: TimeInterval = 0
+    var demoStart = ProcessInfo.processInfo.systemUptime
+
+    init() {
+        let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
+        window = Screen(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
+        label.alignment = .center
+        label.maximumNumberOfLines = 0
+        label.font = .systemFont(ofSize: min(frame.width / 16, frame.height / 6), weight: .heavy)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let content = window.contentView!
+        content.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            label.widthAnchor.constraint(equalTo: content.widthAnchor, multiplier: 0.86),
+        ])
+        show(.waiting)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func show(_ next: Display) {
+        guard state != next else { return }
+        state = next
+        let (message, background, foreground) = next.appearance
+        window.backgroundColor = background
+        label.textColor = foreground
+        label.stringValue = message
+    }
+
+    func connect() {
+        let devices = ((try? FileManager.default.contentsOfDirectory(atPath: "/dev")) ?? [])
+            .filter { $0.hasPrefix("cu.usbmodem") }.sorted()
+        guard let path = argument ?? (devices.count == 1 ? "/dev/" + devices[0] : nil)
+        else { return }
+        guard path.hasPrefix("/dev/cu.") else { return }
+        let candidate = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK)
+        guard candidate >= 0 else { return }
+        var settings = termios()
+        guard tcgetattr(candidate, &settings) == 0 else { close(candidate); return }
+        cfmakeraw(&settings)
+        settings.c_cflag |= tcflag_t(CLOCAL | CREAD)
+        guard cfsetspeed(&settings, speed_t(B115200)) == 0,
+              tcsetattr(candidate, TCSANOW, &settings) == 0
+        else { close(candidate); return }
+        tcflush(candidate, TCIFLUSH)
+        fd = candidate
+    }
+
+    func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if argument == "--demo" {
+            let states: [Display] = [.dirty, .clean, .unknown, .lost]
+            show(states[Int((now - demoStart) / 3) % states.count])
+            return
+        }
+        if fd < 0, now >= retryAt {
+            retryAt = now + 1
+            connect()
+        }
+        if fd >= 0 {
+            var bytes = [UInt8](repeating: 0, count: 4096)
+            let count = bytes.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress!, $0.count) }
+            if count > 0 {
+                buffer.append(contentsOf: bytes.prefix(count))
+                while let end = buffer.firstIndex(of: 10) {
+                    let line = String(decoding: buffer[..<end], as: UTF8.self)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    buffer.removeSubrange(...end)
+                    if let reading = Display(line: line) {
+                        lastReading = now
+                        show(reading)
+                    }
+                }
+                if buffer.count > 4096 { buffer.removeAll() }
+            } else if count < 0, errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR {
+                close(fd)
+                fd = -1
+                buffer.removeAll()
+                if lastReading != nil { show(.lost) }
+            }
+        }
+        if let lastReading, now - lastReading >= 5 { show(.lost) }
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let monitor = Monitor()
+app.activate(ignoringOtherApps: true)
+Timer.scheduledTimer(withTimeInterval: 0.10, repeats: true) { _ in monitor.tick() }
+app.run()
