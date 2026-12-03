@@ -1,1 +1,16 @@
-IyEvYmluL2Jhc2gKc2V0IC1ldW8gcGlwZWZhaWwKCmlmIFtbICIkKHVuYW1lIC1zKSIgIT0gRGFyd2luIF1dOyB0aGVuCiAgZWNobyAiV2F0ZXIgRGlzcGxheSByZXF1aXJlcyBtYWNPUy4iID4mMgogIGV4aXQgMQpmaQppZiAhIHhjb2RlLXNlbGVjdCAtcCA+L2Rldi9udWxsIDI+JjE7IHRoZW4KICBlY2hvICJJbnN0YWxsIEFwcGxlJ3MgQ29tbWFuZCBMaW5lIFRvb2xzIHdpdGggeGNvZGUtc2VsZWN0IC0taW5zdGFsbCwgdGhlbiByZXRyeS4iID4mMgogIGV4aXQgMQpmaQoKZGlzcGxheV9kaXI9IiQoY2QgLS0gIiQoZGlybmFtZSAtLSAiJHtCQVNIX1NPVVJDRVswXX0iKSIgJiYgcHdkKSIKZGlzcGxheV9jYWNoZT0iJChta3RlbXAgLWQpIgp0cmFwICdybSAtcmYgLS0gIiRkaXNwbGF5X2NhY2hlIicgRVhJVApzd2lmdCAtbW9kdWxlLWNhY2hlLXBhdGggIiRkaXNwbGF5X2NhY2hlIiAiJGRpc3BsYXlfZGlyL3dhdGVyX2Rpc3BsYXkuc3dpZnQiICIkQCIK
+#!/bin/bash
+set -euo pipefail
+
+if [[ "$(uname -s)" != Darwin ]]; then
+  echo "Water Display requires macOS." >&2
+  exit 1
+fi
+if ! xcode-select -p >/dev/null 2>&1; then
+  echo "Install Apple's Command Line Tools with xcode-select --install, then retry." >&2
+  exit 1
+fi
+
+display_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+display_cache="$(mktemp -d)"
+trap 'rm -rf -- "$display_cache"' EXIT
+swift -module-cache-path "$display_cache" "$display_dir/water_display.swift" "$@"
