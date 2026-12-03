@@ -31,6 +31,38 @@ enum Display: Equatable {
     }
 }
 
+struct SensorReadings {
+    let temperature: Double?
+    let conductivity: Double?
+    let turbidity: Double?
+
+    init(line: String) {
+        let fields = line.components(separatedBy: " | ")
+        func reading(_ index: Int) -> Double? {
+            guard fields.indices.contains(index),
+                  let token = fields[index].split(separator: " ").dropFirst().first,
+                  let value = Double(token), value.isFinite else { return nil }
+            return value
+        }
+        temperature = reading(0)
+        // GravityTDS reports TDS = 0.5 × conductivity compensated to 25 °C.
+        conductivity = reading(1).map { $0 / 0.5 }
+        turbidity = reading(2)
+    }
+
+    func summary(showTurbidity: Bool) -> String {
+        func value(_ number: Double?, _ unit: String) -> String {
+            number.map { String(format: "%.1f", $0) + " " + unit } ?? "UNKNOWN"
+        }
+        var lines = [
+            "Temperature: " + value(temperature, "°C"),
+            "Electrical conductivity (25 °C): " + value(conductivity, "µS/cm"),
+        ]
+        if showTurbidity { lines.append("Turbidity: " + value(turbidity, "NTU")) }
+        return lines.joined(separator: "\n")
+    }
+}
+
 if CommandLine.arguments.dropFirst().first == "--self-test" {
     let cases: [(String, Display)] = [
         ("GOOD", .clean), ("BAD", .dirty), ("UNKNOWN", .unknown),
@@ -40,7 +72,13 @@ if CommandLine.arguments.dropFirst().first == "--self-test" {
         precondition(Display(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V) | \(status) | Dirty: 90 deg | Clean: 0 deg") == expected)
     }
     precondition(Display(line: "Startup gate commands | Dirty: 90 deg | Clean: 0 deg") == nil)
-    print("All five statuses and startup filtering passed.")
+    let readings = SensorReadings(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V)")
+    precondition(readings.temperature == 20 && readings.conductivity == 500 && readings.turbidity == 10)
+    precondition(readings.summary(showTurbidity: true).contains("Turbidity: 10.0 NTU"))
+    precondition(!readings.summary(showTurbidity: false).contains("Turbidity"))
+    let unknown = SensorReadings(line: "Temp: UNKNOWN C | TDS: UNKNOWN ppm | Turbidity: UNKNOWN NTU")
+    precondition(unknown.temperature == nil && unknown.conductivity == nil && unknown.turbidity == nil)
+    print("Status, sensor parsing, conductivity conversion, and display mode tests passed.")
     exit(0)
 }
 
@@ -55,7 +93,9 @@ final class Screen: NSWindow {
 final class Monitor {
     let window: Screen
     let label = NSTextField(wrappingLabelWithString: "")
-    let argument = CommandLine.arguments.dropFirst().first
+    let readingsLabel = NSTextField(wrappingLabelWithString: "")
+    let argument = CommandLine.arguments.dropFirst().first { $0 != "--no-turbidity" }
+    let showTurbidity = !CommandLine.arguments.dropFirst().contains("--no-turbidity")
     var state: Display?
     var fd: Int32 = -1
     var buffer = Data()
@@ -71,23 +111,33 @@ final class Monitor {
         label.maximumNumberOfLines = 0
         label.font = .systemFont(ofSize: min(frame.width / 16, frame.height / 6), weight: .heavy)
         label.translatesAutoresizingMaskIntoConstraints = false
+        readingsLabel.alignment = .center
+        readingsLabel.maximumNumberOfLines = 0
+        readingsLabel.font = .monospacedDigitSystemFont(ofSize: min(frame.width / 44, frame.height / 19), weight: .medium)
+        readingsLabel.translatesAutoresizingMaskIntoConstraints = false
         let content = window.contentView!
         content.addSubview(label)
+        content.addSubview(readingsLabel)
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            label.centerYAnchor.constraint(equalTo: content.centerYAnchor, constant: 55),
             label.widthAnchor.constraint(equalTo: content.widthAnchor, multiplier: 0.86),
+            readingsLabel.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 20),
+            readingsLabel.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            readingsLabel.widthAnchor.constraint(equalTo: label.widthAnchor),
         ])
         show(.waiting)
         window.makeKeyAndOrderFront(nil)
     }
 
     func show(_ next: Display) {
+        if next == .waiting || next == .lost { readingsLabel.stringValue = "" }
         guard state != next else { return }
         state = next
         let (message, background, foreground) = next.appearance
         window.backgroundColor = background
         label.textColor = foreground
+        readingsLabel.textColor = foreground
         label.stringValue = message
     }
 
@@ -114,7 +164,12 @@ final class Monitor {
         let now = ProcessInfo.processInfo.systemUptime
         if argument == "--demo" {
             let states: [Display] = [.dirty, .clean, .unknown, .lost]
-            show(states[Int((now - demoStart) / 3) % states.count])
+            let next = states[Int((now - demoStart) / 3) % states.count]
+            show(next)
+            if next != .lost {
+                let samples = SensorReadings(line: "Temp: 20.3 C | TDS: 250 ppm | Turbidity: \(next == .dirty ? 45 : 5) NTU")
+                readingsLabel.stringValue = samples.summary(showTurbidity: showTurbidity)
+            }
             return
         }
         if fd < 0, now >= retryAt {
@@ -133,6 +188,7 @@ final class Monitor {
                     if let reading = Display(line: line) {
                         lastReading = now
                         show(reading)
+                        readingsLabel.stringValue = SensorReadings(line: line).summary(showTurbidity: showTurbidity)
                     }
                 }
                 if buffer.count > 4096 { buffer.removeAll() }
