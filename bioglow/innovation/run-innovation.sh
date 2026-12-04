@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
+# Accept only the two live firmware entry points.
 case "${1:-}" in
   innovation_turbidity.cpp|innovation_noturbidity.cpp) source_name="$1" ;;
   *) echo "Usage: bash run-innovation.sh {innovation_turbidity.cpp|innovation_noturbidity.cpp} [--verify]" >&2; exit 2 ;;
@@ -11,6 +12,7 @@ if [[ $# -gt 2 || ( $# -eq 2 && "$2" != --verify ) ]]; then
 fi
 
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Prefer Arduino CLI on PATH; fall back to the IDE bundle.
 cli="$(command -v arduino-cli || true)"
 if [[ -z "$cli" ]]; then
   cli='/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli'
@@ -23,6 +25,7 @@ if ! xcode-select -p >/dev/null 2>&1; then
   echo "Install Apple's Command Line Tools with xcode-select --install, then retry." >&2
   exit 1
 fi
+# Require a USB port only when uploading.
 if [[ "${2:-}" != --verify ]]; then
   shopt -s nullglob
   ports=(/dev/cu.usbmodem*)
@@ -32,6 +35,7 @@ if [[ "${2:-}" != --verify ]]; then
   fi
 fi
 
+# Stage one sketch and its shared header in an isolated build folder.
 work_dir="$(mktemp -d)"
 trap 'rm -rf -- "$work_dir"' EXIT
 sketch="$work_dir/${source_name%.cpp}"
@@ -39,6 +43,7 @@ mkdir "$sketch"
 touch "$sketch/${source_name%.cpp}.ino"
 cp "$project_dir/$source_name" "$project_dir/innovation_core.h" "$sketch/"
 fqbn=arduino:renesas_uno:unor4wifi
+# Check local dependencies before updating indexes or downloading.
 installed_cores="$("$cli" core list || true)"
 installed_libs="$("$cli" lib list || true)"
 missing_libs=()
@@ -57,6 +62,7 @@ if (( ${#missing_libs[@]} )); then
   "$cli" lib update-index
   "$cli" lib install "${missing_libs[@]}"
 fi
+# GravityTDS is installed from its upstream repository.
 if ! grep -Eq '^GravityTDS[[:space:]]' <<< "$installed_libs"; then
   echo "Installing DFRobot GravityTDS..."
   sketchbook="$("$cli" config get directories.user)"
@@ -65,6 +71,7 @@ if ! grep -Eq '^GravityTDS[[:space:]]' <<< "$installed_libs"; then
     git clone --depth 1 https://github.com/DFRobot/GravityTDS.git "$sketchbook/libraries/GravityTDS"
   fi
 fi
+# Compile once; reuse the output for upload.
 echo "Compiling ${source_name}..."
 "$cli" compile --fqbn "$fqbn" --build-path "$work_dir/build" "$sketch"
 if [[ "${2:-}" == --verify ]]; then exit 0; fi

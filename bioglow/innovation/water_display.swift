@@ -6,6 +6,7 @@ import Darwin
 enum Display: Equatable {
     case waiting, lost, dirty, clean, unknown
 
+    // Accept live telemetry only; ignore startup and diagnostic lines.
     init?(fields: [String]) {
         guard fields.count == 6, fields[0].hasPrefix("Temp: "),
               fields[1].hasPrefix("TDS: "), fields[2].hasPrefix("Turbidity: "),
@@ -19,6 +20,7 @@ enum Display: Equatable {
         }
     }
 
+    // Map firmware status to the routing message and colors.
     var appearance: (String, NSColor, NSColor) {
         switch self {
         case .dirty: return ("DIRECT WATER TO RETENTION POND", .init(srgbRed: 0.72, green: 0.04, blue: 0.08, alpha: 1), .white)
@@ -36,6 +38,7 @@ struct SensorReadings {
     let turbidity: Double?
 
     init(fields: [String]) {
+        // Read the numeric token after each field label.
         func reading(_ index: Int) -> Double? {
             guard fields.indices.contains(index),
                   let token = fields[index].split(separator: " ").dropFirst().first,
@@ -47,6 +50,7 @@ struct SensorReadings {
         turbidity = reading(2)
     }
 
+    // Format valid readings and omit turbidity in no-turbidity mode.
     func summary(showTurbidity: Bool) -> String {
         func value(_ number: Double?, _ unit: String) -> String {
             number.map { String(format: "%.1f", $0) + " " + unit } ?? "UNKNOWN"
@@ -60,6 +64,7 @@ struct SensorReadings {
     }
 }
 
+// Split each serial line once for status and sensor parsing.
 struct Telemetry {
     let status: Display
     let readings: SensorReadings
@@ -72,6 +77,7 @@ struct Telemetry {
     }
 }
 
+// Check serial parsing and display formatting without opening a window.
 func runSelfTests() {
     let cases: [(String, Display)] = [
         ("GOOD", .clean), ("BAD", .dirty), ("UNKNOWN", .unknown),
@@ -113,6 +119,7 @@ final class Monitor {
     var demoStart = ProcessInfo.processInfo.systemUptime
 
     init() {
+        // Size the fullscreen window and text to the active display.
         let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         window = Screen(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
@@ -140,6 +147,7 @@ final class Monitor {
     }
 
     func show(_ next: Display) {
+        // Clear stale readings on startup and disconnect.
         if next == .waiting || next == .lost { readingsLabel.stringValue = "" }
         guard state != next else { return }
         state = next
@@ -151,6 +159,7 @@ final class Monitor {
     }
 
     func connect() {
+        // Auto-select only when exactly one USB modem is present.
         let devices = ((try? FileManager.default.contentsOfDirectory(atPath: "/dev")) ?? [])
             .filter { $0.hasPrefix("cu.usbmodem") }.sorted()
         guard let path = argument ?? (devices.count == 1 ? "/dev/" + devices[0] : nil)
@@ -158,6 +167,7 @@ final class Monitor {
         guard path.hasPrefix("/dev/cu.") else { return }
         let candidate = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK)
         guard candidate >= 0 else { return }
+        // Use raw serial input at the firmware baud rate.
         var settings = termios()
         guard tcgetattr(candidate, &settings) == 0 else { close(candidate); return }
         cfmakeraw(&settings)
@@ -171,6 +181,7 @@ final class Monitor {
 
     func tick() {
         let now = ProcessInfo.processInfo.systemUptime
+        // Cycle through sample states without opening a serial port.
         if argument == "--demo" {
             let states: [Display] = [.dirty, .clean, .unknown, .lost]
             let next = states[Int((now - demoStart) / 3) % states.count]
@@ -181,6 +192,7 @@ final class Monitor {
             }
             return
         }
+        // Rate-limit port discovery while disconnected.
         if fd < 0, now >= retryAt {
             retryAt = now + 1
             connect()
@@ -189,6 +201,7 @@ final class Monitor {
             var bytes = [UInt8](repeating: 0, count: 4096)
             let count = bytes.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress!, $0.count) }
             if count > 0 {
+                // Keep partial lines until the next read supplies a newline.
                 buffer.append(contentsOf: bytes.prefix(count))
                 while let end = buffer.firstIndex(of: 10) {
                     let line = String(decoding: buffer[..<end], as: UTF8.self)
@@ -201,6 +214,7 @@ final class Monitor {
                     }
                 }
                 if buffer.count > 4096 { buffer.removeAll() }
+            // Nonblocking reads can return transient errors between packets.
             } else if count < 0, errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR {
                 close(fd)
                 fd = -1
@@ -208,6 +222,7 @@ final class Monitor {
                 if lastReading != nil { show(.lost) }
             }
         }
+        // Mark telemetry stale after five seconds without a valid line.
         if let lastReading, now - lastReading >= 5 { show(.lost) }
     }
 }

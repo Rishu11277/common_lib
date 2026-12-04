@@ -7,6 +7,7 @@
 #include <DallasTemperature.h>
 #include <GravityTDS.h>
 
+// Sensor inputs and active-high route outputs.
 const int TEMP_PIN = 2;
 const int TURBIDITY_PIN = A3;
 const int TDS_PIN = A4;
@@ -15,21 +16,25 @@ const int CLEAN_MOTOR_PIN = 10;
 
 bool dirtyMotorOn = false;
 
+// ADC range used by both analog sensors.
 constexpr int ADC_BITS = 14;
 constexpr float VREF = 5.0f;
 constexpr float ADC_MAX = (1UL << ADC_BITS) - 1;
 
+// Sampling and trim settings for each filtered reading.
 constexpr int GROUPS = 128;
 constexpr int GROUP_SIZE = 64;
 constexpr int TRIM = GROUPS / 10;  // Drop 12 block averages from each end.
 static_assert(GROUPS * GROUP_SIZE == 8192, "Expected 8192 readings per measurement");
 
+// Routing setpoints; hysteresis applies when clearing an alarm.
 constexpr float DEMO_TURBIDITY_NTU = 5.0f;
 const float TURBIDITY_OFFSET = 0.0;
 const float TURBIDITY_LIMIT = 10.0;
 const float TDS_LIMIT = 500.0;
 const float HYSTERESIS = 0.9;
 
+// Voltage-to-NTU calibration coefficients.
 const float NTU_A = -1120.4;
 const float NTU_B = 5742.3;
 const float NTU_C = -4352.9;
@@ -41,12 +46,15 @@ const float TEMP_MAX = 80.0;
 
 const unsigned long READ_INTERVAL_MS = 1000;
 
+// Status labels shared with the serial display.
 enum Status { GOOD, BAD, UNKNOWN, UNKNOWN_GOOD, UNKNOWN_BAD };
 
+// Temperature probe and TDS interface.
 OneWire wire(TEMP_PIN);
 DallasTemperature probe(&wire);
 GravityTDS tds;
 
+// Keep the last valid alarm state for each sensor.
 bool turbidityBad = false;
 bool tdsBad = false;
 bool turbidityRemembered = false;
@@ -71,6 +79,7 @@ float trimmedBlockMean(float (*readSample)()) {
     for (int i = 0; i < GROUP_SIZE; i++) sum += readSample();
     float average = sum / GROUP_SIZE;
 
+    // Insert the new block mean into the sorted prefix.
     int i = g - 1;
     while (i >= 0 && groups[i] > average) {
       groups[i + 1] = groups[i];
@@ -80,11 +89,13 @@ float trimmedBlockMean(float (*readSample)()) {
   }
 
   float sum = 0;
+  // Average the middle 104 blocks.
   for (int g = TRIM; g < GROUPS - TRIM; g++) sum += groups[g];
   return sum / (GROUPS - 2 * TRIM);
 }
 
 float readTemperature() {
+  // Read the completed conversion, then start the next one.
   float temp = probe.getTempCByIndex(0);
   probe.requestTemperatures();
   return temp;
@@ -105,9 +116,11 @@ bool updateAlarm(bool valid, bool wasBad, float value, float limit) {
 }
 
 Status getStatus(bool turbidityValid, bool tdsValid) {
+  // A current alarm takes priority over missing data.
   if ((turbidityValid && turbidityBad) || (tdsValid && tdsBad)) return BAD;
   if (turbidityValid && tdsValid) return GOOD;
 
+  // Use remembered status only after both sensors have reported.
   bool missingRemembered = (turbidityValid || turbidityRemembered) &&
                            (tdsValid || tdsRemembered);
   if (!missingRemembered) return UNKNOWN;
@@ -142,6 +155,7 @@ const char* statusText(Status status) {
   }
 }
 
+// Keep field order and labels in sync with the display parser.
 void printReadings(float temp, float ppm, float ntu, float voltage, Status status) {
   Serial.print("Temp: ");
   if (isValidTemperature(temp)) Serial.print(temp);
@@ -168,6 +182,7 @@ void printReadings(float temp, float ppm, float ntu, float voltage, Status statu
 void setup() {
   Serial.begin(115200);
 
+  // Set both outputs low before enabling either route.
   digitalWrite(DIRTY_MOTOR_PIN, LOW);
   digitalWrite(CLEAN_MOTOR_PIN, LOW);
   pinMode(DIRTY_MOTOR_PIN, OUTPUT);
@@ -177,11 +192,13 @@ void setup() {
   Serial.print("Startup motor commands | ");
   printMotorCommands();
 
+  // Start temperature conversion before the first measurement cycle.
   analogReadResolution(ADC_BITS);
   probe.begin();
   probe.setWaitForConversion(false);
   probe.requestTemperatures();
 
+  // Match TDS voltage conversion to the ADC configuration.
   tds.setPin(TDS_PIN);
   tds.setAref(VREF);
   tds.setAdcRange(ADC_MAX + 1);
@@ -191,16 +208,19 @@ void setup() {
 }
 
 void loop() {
+  // Limit the start rate using rollover-safe elapsed time.
   if (millis() - lastRead < READ_INTERVAL_MS) return;
   lastRead = millis();
 
   float temp = readTemperature();
   bool tempValid = isValidTemperature(temp);
 
+  // Apply the voltage offset before converting to NTU.
   float voltage = trimmedBlockMean(readTurbiditySample) + TURBIDITY_OFFSET;
   float ntu = voltageToNtu(voltage);
   bool turbidityValid = !isnan(ntu);
 
+  // Skip TDS measurement without a valid compensation temperature.
   float ppm = NAN;
   if (tempValid) {
     tds.setTemperature(temp);
@@ -216,6 +236,7 @@ void loop() {
   turbidityRemembered = turbidityRemembered || turbidityValid;
   tdsRemembered = tdsRemembered || tdsValid;
 
+  // Apply the route, then report the readings and output states.
   Status status = getStatus(turbidityValid, tdsValid);
   updateMotors(status);
   printReadings(temp, ppm, routingNtu, voltage, status);
