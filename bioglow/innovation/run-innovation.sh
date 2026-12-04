@@ -38,6 +38,9 @@ sketch="$work_dir/${source_name%.cpp}"
 mkdir "$sketch"
 touch "$sketch/${source_name%.cpp}.ino"
 cp "$project_dir/$source_name" "$sketch/"
+if [[ -f "$project_dir/innovation_core.h" ]]; then
+  cp "$project_dir/innovation_core.h" "$sketch/"
+fi
 fqbn=arduino:renesas_uno:unor4wifi
 installed_cores="$("$cli" core list || true)"
 installed_libs="$("$cli" lib list || true)"
