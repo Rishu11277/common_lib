@@ -19,8 +19,8 @@ const int ADC_BITS = 14;
 const float VREF = 5.0;
 const float ADC_MAX = 16383.0;
 
-const int GROUPS = 64;
-const int GROUP_SIZE = 128;  // 64 groups × 128 samples = 8192 readings per measurement.
+const int GROUPS = 128;
+const int GROUP_SIZE = 64;  // 128 blocks × 64 samples = 8192 readings.
 const float TRIM_FRACTION = 0.10;
 const int TRIM = GROUPS * TRIM_FRACTION;
 
