@@ -24,7 +24,8 @@ constexpr float ADC_MAX = (1UL << ADC_BITS) - 1;
 // Sampling and trim settings for each filtered reading.
 constexpr int GROUPS = 128;
 constexpr int GROUP_SIZE = 64;
-constexpr int TRIM = GROUPS / 10;  // Drop 12 block averages from each end.
+constexpr int TRIM = 24;  // Drop 24 block averages from each end.
+static_assert(2 * TRIM < GROUPS, "Trim must leave block averages to keep");
 static_assert(GROUPS * GROUP_SIZE == 8192, "Expected 8192 readings per measurement");
 
 // Routing setpoints; hysteresis applies when clearing an alarm.
