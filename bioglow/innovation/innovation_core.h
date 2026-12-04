@@ -15,14 +15,14 @@ const int CLEAN_MOTOR_PIN = 10;
 
 bool dirtyMotorOn = false;
 
-const int ADC_BITS = 14;
-const float VREF = 5.0;
-const float ADC_MAX = 16383.0;
+constexpr int ADC_BITS = 14;
+constexpr float VREF = 5.0f;
+constexpr float ADC_MAX = (1UL << ADC_BITS) - 1;
 
-const int GROUPS = 128;
-const int GROUP_SIZE = 64;  // 128 blocks × 64 samples = 8192 readings.
-const float TRIM_FRACTION = 0.10;
-const int TRIM = GROUPS * TRIM_FRACTION;
+constexpr int GROUPS = 128;
+constexpr int GROUP_SIZE = 64;
+constexpr int TRIM = GROUPS / 10;  // Drop 12 block averages from each end.
+static_assert(GROUPS * GROUP_SIZE == 8192, "Expected 8192 readings per measurement");
 
 constexpr float DEMO_TURBIDITY_NTU = 5.0f;
 const float TURBIDITY_OFFSET = 0.0;
@@ -62,7 +62,8 @@ float readTdsSample() {
   return tds.getTdsValue();
 }
 
-float measure(float (*readSample)()) {
+// Sort block averages as they arrive; preserve the order of floating-point sums.
+float trimmedBlockMean(float (*readSample)()) {
   float groups[GROUPS];
 
   for (int g = 0; g < GROUPS; g++) {
@@ -117,15 +118,11 @@ Status getStatus(bool turbidityValid, bool tdsValid) {
 }
 
 void updateMotors(Status status) {
-  if (status == BAD) {
-    digitalWrite(CLEAN_MOTOR_PIN, LOW);
-    digitalWrite(DIRTY_MOTOR_PIN, HIGH);
-    dirtyMotorOn = true;
-  } else {
-    digitalWrite(DIRTY_MOTOR_PIN, LOW);
-    digitalWrite(CLEAN_MOTOR_PIN, HIGH);
-    dirtyMotorOn = false;
-  }
+  const bool divert = status == BAD;
+  // Turn off the old route before turning on the new one.
+  digitalWrite(divert ? CLEAN_MOTOR_PIN : DIRTY_MOTOR_PIN, LOW);
+  digitalWrite(divert ? DIRTY_MOTOR_PIN : CLEAN_MOTOR_PIN, HIGH);
+  dirtyMotorOn = divert;
 }
 
 void printMotorCommands() {
@@ -133,6 +130,16 @@ void printMotorCommands() {
   Serial.print(dirtyMotorOn ? "ON" : "OFF");
   Serial.print(" | Clean: ");
   Serial.println(dirtyMotorOn ? "OFF" : "ON");
+}
+
+const char* statusText(Status status) {
+  switch (status) {
+    case GOOD: return "GOOD";
+    case BAD: return "BAD";
+    case UNKNOWN_GOOD: return "UNKNOWN/GOOD";
+    case UNKNOWN_BAD: return "UNKNOWN/BAD";
+    default: return "UNKNOWN";
+  }
 }
 
 void printReadings(float temp, float ppm, float ntu, float voltage, Status status) {
@@ -152,11 +159,7 @@ void printReadings(float temp, float ppm, float ntu, float voltage, Status statu
   Serial.print(voltage, 4);
   Serial.print(" V) | ");
 
-  if (status == GOOD) Serial.print("GOOD");
-  else if (status == BAD) Serial.print("BAD");
-  else if (status == UNKNOWN_GOOD) Serial.print("UNKNOWN/GOOD");
-  else if (status == UNKNOWN_BAD) Serial.print("UNKNOWN/BAD");
-  else Serial.print("UNKNOWN");
+  Serial.print(statusText(status));
 
   Serial.print(" | ");
   printMotorCommands();
@@ -194,14 +197,14 @@ void loop() {
   float temp = readTemperature();
   bool tempValid = isValidTemperature(temp);
 
-  float voltage = measure(readTurbiditySample) + TURBIDITY_OFFSET;
+  float voltage = trimmedBlockMean(readTurbiditySample) + TURBIDITY_OFFSET;
   float ntu = voltageToNtu(voltage);
   bool turbidityValid = !isnan(ntu);
 
   float ppm = NAN;
   if (tempValid) {
     tds.setTemperature(temp);
-    ppm = measure(readTdsSample);
+    ppm = trimmedBlockMean(readTdsSample);
   }
   bool tdsValid = !isnan(ppm) && ppm >= 0;
   if (!tdsValid) ppm = NAN;

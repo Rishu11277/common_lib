@@ -37,10 +37,7 @@ trap 'rm -rf -- "$work_dir"' EXIT
 sketch="$work_dir/${source_name%.cpp}"
 mkdir "$sketch"
 touch "$sketch/${source_name%.cpp}.ino"
-cp "$project_dir/$source_name" "$sketch/"
-if [[ -f "$project_dir/innovation_core.h" ]]; then
-  cp "$project_dir/innovation_core.h" "$sketch/"
-fi
+cp "$project_dir/$source_name" "$project_dir/innovation_core.h" "$sketch/"
 fqbn=arduino:renesas_uno:unor4wifi
 installed_cores="$("$cli" core list || true)"
 installed_libs="$("$cli" lib list || true)"
@@ -74,7 +71,7 @@ if [[ "${2:-}" == --verify ]]; then exit 0; fi
 
 echo "Uploading $source_name to ${ports[0]}…"
 "$cli" upload --fqbn "$fqbn" --port "${ports[0]}" --input-dir "$work_dir/build" "$sketch"
-echo "Opening live Water Display…"
+echo "Opening live Water Display..."
 # Let the display rediscover the board if its USB port changes after upload.
 if [[ "$source_name" == innovation_noturbidity.cpp ]]; then
   bash "$project_dir/run-water-display.sh" --no-turbidity

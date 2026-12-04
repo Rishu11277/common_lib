@@ -1,10 +1,11 @@
 #include <Arduino.h>
 #include <algorithm>
 
-const int TURBIDITY_PIN = A0;
+// Standalone calibration wiring; the live firmware uses A3.
+constexpr int TURBIDITY_PIN = A0;
 const int ADC_BITS = 14;
 const float VREF = 5.0;
-const float ADC_MAX = 16383.0;
+constexpr float ADC_MAX = (1UL << ADC_BITS) - 1;
 
 const int SAMPLE_COUNT = 8192;
 const int TRIM_COUNT = SAMPLE_COUNT / 10;
@@ -16,7 +17,8 @@ void setup() {
   pinMode(TURBIDITY_PIN, INPUT);
 }
 
-void loop() {
+// Calibration trims individual samples, not the live firmware's block averages.
+float readCalibrationVoltage() {
   for (int i = 0; i < SAMPLE_COUNT; i++) {
     readings[i] = analogRead(TURBIDITY_PIN);
   }
@@ -28,10 +30,12 @@ void loop() {
     sum += readings[i];
   }
 
-  float average = (float)sum / (SAMPLE_COUNT - 2 * TRIM_COUNT);
-  float voltage = average * VREF / ADC_MAX;
+  const float average = static_cast<float>(sum) / (SAMPLE_COUNT - 2 * TRIM_COUNT);
+  return average * VREF / ADC_MAX;
+}
 
-  Serial.print(voltage, 4);
+void loop() {
+  Serial.print(readCalibrationVoltage(), 4);
   Serial.println(" V");
   delay(1000);
 }

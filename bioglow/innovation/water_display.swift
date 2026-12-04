@@ -6,8 +6,7 @@ import Darwin
 enum Display: Equatable {
     case waiting, lost, dirty, clean, unknown
 
-    init?(line: String) {
-        let fields = line.components(separatedBy: " | ")
+    init?(fields: [String]) {
         guard fields.count == 6, fields[0].hasPrefix("Temp: "),
               fields[1].hasPrefix("TDS: "), fields[2].hasPrefix("Turbidity: "),
               fields[4].hasPrefix("Dirty: "), fields[5].hasPrefix("Clean: ")
@@ -36,8 +35,7 @@ struct SensorReadings {
     let tds: Double?
     let turbidity: Double?
 
-    init(line: String) {
-        let fields = line.components(separatedBy: " | ")
+    init(fields: [String]) {
         func reading(_ index: Int) -> Double? {
             guard fields.indices.contains(index),
                   let token = fields[index].split(separator: " ").dropFirst().first,
@@ -62,24 +60,35 @@ struct SensorReadings {
     }
 }
 
-if CommandLine.arguments.dropFirst().first == "--self-test" {
+struct Telemetry {
+    let status: Display
+    let readings: SensorReadings
+
+    init?(line: String) {
+        let fields = line.components(separatedBy: " | ")
+        guard let status = Display(fields: fields) else { return nil }
+        self.status = status
+        readings = SensorReadings(fields: fields)
+    }
+}
+
+func runSelfTests() {
     let cases: [(String, Display)] = [
         ("GOOD", .clean), ("BAD", .dirty), ("UNKNOWN", .unknown),
         ("UNKNOWN/GOOD", .unknown), ("UNKNOWN/BAD", .unknown)
     ]
     for (status, expected) in cases {
-        precondition(Display(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V) | \(status) | Dirty: 90 deg | Clean: 0 deg") == expected)
+        precondition(Telemetry(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V) | \(status) | Dirty: 90 deg | Clean: 0 deg")?.status == expected)
     }
-    precondition(Display(line: "Startup gate commands | Dirty: 90 deg | Clean: 0 deg") == nil)
-    let readings = SensorReadings(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V)")
+    precondition(Telemetry(line: "Startup gate commands | Dirty: 90 deg | Clean: 0 deg")?.status == nil)
+    let readings = SensorReadings(fields: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V)".components(separatedBy: " | "))
     precondition(readings.temperature == 20 && readings.tds == 250 && readings.turbidity == 10)
     precondition(readings.summary(showTurbidity: true).contains("Total dissolved solids (TDS): 250.0 ppm"))
     precondition(readings.summary(showTurbidity: true).contains("Turbidity: 10.0 NTU"))
     precondition(!readings.summary(showTurbidity: false).contains("Turbidity"))
-    let unknown = SensorReadings(line: "Temp: UNKNOWN C | TDS: UNKNOWN ppm | Turbidity: UNKNOWN NTU")
+    let unknown = SensorReadings(fields: "Temp: UNKNOWN C | TDS: UNKNOWN ppm | Turbidity: UNKNOWN NTU".components(separatedBy: " | "))
     precondition(unknown.temperature == nil && unknown.tds == nil && unknown.turbidity == nil)
     print("Status, sensor parsing, TDS units, and display mode tests passed.")
-    exit(0)
 }
 
 final class Screen: NSWindow {
@@ -167,7 +176,7 @@ final class Monitor {
             let next = states[Int((now - demoStart) / 3) % states.count]
             show(next)
             if next != .lost {
-                let samples = SensorReadings(line: "Temp: 20.3 C | TDS: 250 ppm | Turbidity: \(next == .dirty ? 45 : 5) NTU")
+                let samples = SensorReadings(fields: "Temp: 20.3 C | TDS: 250 ppm | Turbidity: \(next == .dirty ? 45 : 5) NTU".components(separatedBy: " | "))
                 readingsLabel.stringValue = samples.summary(showTurbidity: showTurbidity)
             }
             return
@@ -185,10 +194,10 @@ final class Monitor {
                     let line = String(decoding: buffer[..<end], as: UTF8.self)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     buffer.removeSubrange(...end)
-                    if let reading = Display(line: line) {
+                    if let telemetry = Telemetry(line: line) {
                         lastReading = now
-                        show(reading)
-                        readingsLabel.stringValue = SensorReadings(line: line).summary(showTurbidity: showTurbidity)
+                        show(telemetry.status)
+                        readingsLabel.stringValue = telemetry.readings.summary(showTurbidity: showTurbidity)
                     }
                 }
                 if buffer.count > 4096 { buffer.removeAll() }
@@ -201,6 +210,11 @@ final class Monitor {
         }
         if let lastReading, now - lastReading >= 5 { show(.lost) }
     }
+}
+
+if CommandLine.arguments.dropFirst().first == "--self-test" {
+    runSelfTests()
+    exit(0)
 }
 
 let app = NSApplication.shared

@@ -13,20 +13,19 @@ void setup() {
   pinMode(RELAY2_PIN, OUTPUT);
 }
 
+void runStep(int pin, bool enabled) {
+  digitalWrite(pin, enabled ? HIGH : LOW);
+  Serial.print("| ");
+  Serial.print(pin);
+  Serial.print(" | ");
+  Serial.print(enabled ? "ON" : "OFF");
+  Serial.println(" |");
+  delay(STEP_DELAY_MS);
+}
+
 void loop() {
-  digitalWrite(RELAY1_PIN, HIGH);
-  Serial.println("| 9 | ON |");
-  delay(STEP_DELAY_MS);
-
-  digitalWrite(RELAY2_PIN, HIGH);
-  Serial.println("| 10 | ON |");
-  delay(STEP_DELAY_MS);
-
-  digitalWrite(RELAY1_PIN, LOW);
-  Serial.println("| 9 | OFF |");
-  delay(STEP_DELAY_MS);
-
-  digitalWrite(RELAY2_PIN, LOW);
-  Serial.println("| 10 | OFF |");
-  delay(STEP_DELAY_MS);
+  runStep(RELAY1_PIN, true);
+  runStep(RELAY2_PIN, true);
+  runStep(RELAY1_PIN, false);
+  runStep(RELAY2_PIN, false);
 }
