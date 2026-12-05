@@ -1,6 +1,7 @@
 // Run on macOS: swift water_display.swift [ /dev/cu.usbmodem... ]
 // Close Arduino Serial Monitor first. Esc quits; --demo cycles simulated states.
 import AppKit
+import AVFoundation
 import Darwin
 
 enum Display: Equatable {
@@ -105,7 +106,24 @@ final class Screen: NSWindow {
     }
 }
 
-final class Monitor {
+final class Monitor: NSObject {
+    private let playButton = NSButton(title: "Play audio", target: nil, action: nil)
+    private var audioPlayer: AVAudioPlayer?
+
+    @objc private func toggleAudio(_ sender: NSButton) {
+        guard let audioPlayer else { return }
+        if audioPlayer.isPlaying {
+            audioPlayer.pause()
+        } else {
+            audioPlayer.play()
+        }
+        updateAudioButton()
+    }
+
+    private func updateAudioButton() {
+        let title = audioPlayer?.isPlaying == true ? "Pause audio" : "Play audio"
+        if playButton.title != title { playButton.title = title }
+    }
     let window: Screen
     let label = NSTextField(wrappingLabelWithString: "")
     let readingsLabel = NSTextField(wrappingLabelWithString: "")
@@ -118,10 +136,11 @@ final class Monitor {
     var retryAt: TimeInterval = 0
     var demoStart = ProcessInfo.processInfo.systemUptime
 
-    init() {
+    override init() {
         // Size the fullscreen window and text to the active display.
         let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         window = Screen(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        super.init()
         window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
         label.alignment = .center
         label.maximumNumberOfLines = 0
@@ -142,6 +161,19 @@ final class Monitor {
             readingsLabel.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             readingsLabel.widthAnchor.constraint(equalTo: label.widthAnchor),
         ])
+        // The bundled clip starts paused, even in demo mode.
+        if let path = ProcessInfo.processInfo.environment["RUNOFF_STARTUP_AUDIO"],
+           let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) {
+            audioPlayer = player
+            playButton.target = self
+            playButton.action = #selector(toggleAudio(_:))
+            playButton.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(playButton)
+            NSLayoutConstraint.activate([
+                playButton.trailingAnchor.constraint(equalTo: content.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+                playButton.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor, constant: 24),
+            ])
+        }
         show(.waiting)
         window.makeKeyAndOrderFront(nil)
     }
@@ -180,6 +212,7 @@ final class Monitor {
     }
 
     func tick() {
+        updateAudioButton()
         let now = ProcessInfo.processInfo.systemUptime
         // Cycle through sample states without opening a serial port.
         if argument == "--demo" {

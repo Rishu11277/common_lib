@@ -30,4 +30,5 @@ if [[ ! -x "$display_binary" ]]; then
   trap - EXIT
 fi
 # Forward demo, test, and serial arguments to the display.
+export RUNOFF_STARTUP_AUDIO="$display_dir/purple-rain.mp3"
 exec "$display_binary" "$@"
