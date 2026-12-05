@@ -2,6 +2,8 @@
 
 Install Arduino IDE in /Applications, plug in one Arduino UNO R4 WiFi, and close Arduino IDE and Serial Monitor. If macOS prompts for Apple Command Line Tools, finish installing them and retry.
 
+If the Arduino is unplugged, either command opens the display at **CONNECTION LOST** without compiling or uploading. Plugging in a board can restore live readings if it already runs the matching sketch; otherwise, close the display and rerun the command to upload it.
+
 ## With turbidity
 
 ```bash

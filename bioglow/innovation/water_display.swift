@@ -174,7 +174,7 @@ final class Monitor: NSObject {
                 playButton.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor, constant: 24),
             ])
         }
-        show(.waiting)
+        show(.lost)
         window.makeKeyAndOrderFront(nil)
     }
 
