@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Accept only the two live firmware entry points.
-case "${1:-}" in
-  innovation_turbidity.cpp|innovation_noturbidity.cpp) source_name="$1" ;;
+case "${1:-innovation_turbidity.cpp}" in
+  innovation_turbidity.cpp|innovation_noturbidity.cpp) source_name="${1:-innovation_turbidity.cpp}" ;;
   *) echo "Usage: bash run-innovation.sh {innovation_turbidity.cpp|innovation_noturbidity.cpp} [--verify]" >&2; exit 2 ;;
 esac
 if [[ $# -gt 2 || ( $# -eq 2 && "$2" != --verify ) ]]; then

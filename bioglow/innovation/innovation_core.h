@@ -56,6 +56,7 @@ DallasTemperature probe(&wire);
 GravityTDS tds;
 
 // Keep the last valid alarm state for each sensor.
+bool useMeasuredTurbidity = USE_MEASURED_TURBIDITY;
 bool turbidityBad = false;
 bool tdsBad = false;
 bool turbidityRemembered = false;
@@ -139,11 +140,13 @@ void updateMotors(Status status) {
   dirtyMotorOn = divert;
 }
 
-void printMotorCommands() {
+void printMotorCommands(bool includeMode = false) {
   Serial.print("Dirty: ");
   Serial.print(dirtyMotorOn ? "ON" : "OFF");
   Serial.print(" | Clean: ");
-  Serial.println(dirtyMotorOn ? "OFF" : "ON");
+  Serial.print(dirtyMotorOn ? "OFF" : "ON");
+  if (includeMode) Serial.print(useMeasuredTurbidity ? " | Mode: T" : " | Mode: N");
+  Serial.println();
 }
 
 const char* statusText(Status status) {
@@ -177,7 +180,7 @@ void printReadings(float temp, float ppm, float ntu, float voltage, Status statu
   Serial.print(statusText(status));
 
   Serial.print(" | ");
-  printMotorCommands();
+  printMotorCommands(true);
 }
 
 void setup() {
@@ -208,7 +211,20 @@ void setup() {
   lastRead = millis();
 }
 
+// A mode command takes effect before the next measurement.
+void readModeCommands() {
+  for (int i = 0; i < 16 && Serial.available(); ++i) {
+    const int command = Serial.read();
+    if (command == 'T' || command == 'N') {
+      const bool next = command == 'T';
+      if (next != useMeasuredTurbidity) turbidityBad = false;
+      useMeasuredTurbidity = next;
+    }
+  }
+}
+
 void loop() {
+  readModeCommands();
   // Limit the start rate using rollover-safe elapsed time.
   if (millis() - lastRead < READ_INTERVAL_MS) return;
   lastRead = millis();
@@ -231,7 +247,7 @@ void loop() {
   if (!tdsValid) ppm = NAN;
 
   // The no-turbidity build still samples the sensor for legacy validity handling.
-  const float routingNtu = USE_MEASURED_TURBIDITY ? ntu : DEMO_TURBIDITY_NTU;
+  const float routingNtu = useMeasuredTurbidity ? ntu : DEMO_TURBIDITY_NTU;
   turbidityBad = updateAlarm(turbidityValid, turbidityBad, routingNtu, TURBIDITY_LIMIT);
   tdsBad = updateAlarm(tdsValid, tdsBad, ppm, TDS_LIMIT);
   turbidityRemembered = turbidityRemembered || turbidityValid;

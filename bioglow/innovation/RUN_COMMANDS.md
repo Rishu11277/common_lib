@@ -4,6 +4,14 @@ Install Arduino IDE in /Applications, plug in one Arduino UNO R4 WiFi, and close
 
 If the Arduino is unplugged, either command opens the display at **CONNECTION LOST** without compiling or uploading. Plugging in a board can restore live readings if it already runs the matching sketch; otherwise, close the display and rerun the command to upload it.
 
+## One command, either mode
+
+```bash
+r="$HOME/Developer/common_lib"; (test -d "$r/.git" || git clone https://github.com/rishu11277/common_lib.git "$r") && git -C "$r" pull --ff-only && bash "$r/bioglow/innovation/run-innovation.sh"
+```
+
+With the updated firmware uploaded, use **Use turbidity** beside the audio button to switch routing modes live. It starts enabled. If the Arduino is unplugged, the selection is sent when it reconnects. An older sketch must be updated before it can confirm the mode.
+
 ## With turbidity
 
 ```bash

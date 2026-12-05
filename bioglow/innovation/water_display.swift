@@ -9,7 +9,7 @@ enum Display: Equatable {
 
     // Accept live telemetry only; ignore startup and diagnostic lines.
     init?(fields: [String]) {
-        guard fields.count == 6, fields[0].hasPrefix("Temp: "),
+        guard (6...7).contains(fields.count), fields[0].hasPrefix("Temp: "),
               fields[1].hasPrefix("TDS: "), fields[2].hasPrefix("Turbidity: "),
               fields[4].hasPrefix("Dirty: "), fields[5].hasPrefix("Clean: ")
         else { return nil }
@@ -69,12 +69,18 @@ struct SensorReadings {
 struct Telemetry {
     let status: Display
     let readings: SensorReadings
+    let turbidityEnabled: Bool?
 
     init?(line: String) {
         let fields = line.components(separatedBy: " | ")
         guard let status = Display(fields: fields) else { return nil }
         self.status = status
         readings = SensorReadings(fields: fields)
+        switch fields.last {
+        case "Mode: T": turbidityEnabled = true
+        case "Mode: N": turbidityEnabled = false
+        default: turbidityEnabled = nil
+        }
     }
 }
 
@@ -88,6 +94,9 @@ func runSelfTests() {
         precondition(Telemetry(line: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V) | \(status) | Dirty: 90 deg | Clean: 0 deg")?.status == expected)
     }
     precondition(Telemetry(line: "Startup gate commands | Dirty: 90 deg | Clean: 0 deg")?.status == nil)
+    let packet = "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU | GOOD | Dirty: OFF | Clean: ON"
+    precondition(Telemetry(line: packet + " | Mode: T")?.turbidityEnabled == true)
+    precondition(Telemetry(line: packet + " | Mode: N")?.turbidityEnabled == false)
     let readings = SensorReadings(fields: "Temp: 20 C | TDS: 250 ppm | Turbidity: 10 NTU (4.1 V)".components(separatedBy: " | "))
     precondition(readings.temperature == 20 && readings.tds == 250 && readings.turbidity == 10)
     precondition(readings.summary(showTurbidity: true).contains("Total dissolved solids (TDS): 250.0 ppm"))
@@ -128,8 +137,19 @@ final class Monitor: NSObject {
     let label = NSTextField(wrappingLabelWithString: "")
     let readingsLabel = NSTextField(wrappingLabelWithString: "")
     let argument = CommandLine.arguments.dropFirst().first { $0 != "--no-turbidity" }
-    let showTurbidity = !CommandLine.arguments.dropFirst().contains("--no-turbidity")
+    var showTurbidity = !CommandLine.arguments.dropFirst().contains("--no-turbidity")
+    private var confirmedMode: Bool?
+    private var nextModeWrite: TimeInterval = 0
     var state: Display?
+
+    @objc private func toggleTurbidity(_ sender: NSButton) {
+        showTurbidity = sender.state == .on
+        confirmedMode = nil
+        nextModeWrite = 0
+        if argument != "--demo" {
+            show(fd >= 0 ? .waiting : .lost)
+        }
+    }
     var fd: Int32 = -1
     var buffer = Data()
     var lastReading: TimeInterval?
@@ -174,6 +194,18 @@ final class Monitor: NSObject {
                 playButton.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor, constant: 24),
             ])
         }
+        let modeButton = NSButton(checkboxWithTitle: "Use turbidity", target: self,
+                                  action: #selector(toggleTurbidity(_:)))
+        modeButton.state = showTurbidity ? .on : .off
+        modeButton.bezelColor = .white
+        modeButton.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(modeButton)
+        let modeTrailing = playButton.superview == nil
+            ? content.safeAreaLayoutGuide.trailingAnchor : playButton.leadingAnchor
+        NSLayoutConstraint.activate([
+            modeButton.trailingAnchor.constraint(equalTo: modeTrailing, constant: -24),
+            modeButton.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor, constant: 24),
+        ])
         show(.lost)
         window.makeKeyAndOrderFront(nil)
     }
@@ -209,6 +241,8 @@ final class Monitor: NSObject {
         else { close(candidate); return }
         tcflush(candidate, TCIFLUSH)
         fd = candidate
+        confirmedMode = nil
+        nextModeWrite = 0
     }
 
     func tick() {
@@ -231,6 +265,12 @@ final class Monitor: NSObject {
             connect()
         }
         if fd >= 0 {
+            // Retry until a reading confirms the requested mode.
+            if confirmedMode != showTurbidity, now >= nextModeWrite {
+                var command: UInt8 = showTurbidity ? 84 : 78 // ASCII T or N
+                _ = Darwin.write(fd, &command, 1)
+                nextModeWrite = now + 0.5
+            }
             var bytes = [UInt8](repeating: 0, count: 4096)
             let count = bytes.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress!, $0.count) }
             if count > 0 {
@@ -242,6 +282,11 @@ final class Monitor: NSObject {
                     buffer.removeSubrange(...end)
                     if let telemetry = Telemetry(line: line) {
                         lastReading = now
+                        confirmedMode = telemetry.turbidityEnabled
+                        guard confirmedMode == showTurbidity else {
+                            show(.waiting)
+                            continue
+                        }
                         show(telemetry.status)
                         readingsLabel.stringValue = telemetry.readings.summary(showTurbidity: showTurbidity)
                     }
@@ -256,7 +301,10 @@ final class Monitor: NSObject {
             }
         }
         // Mark telemetry stale after five seconds without a valid line.
-        if let lastReading, now - lastReading >= 5 { show(.lost) }
+        if let lastReading, now - lastReading >= 5 {
+            confirmedMode = nil
+            show(.lost)
+        }
     }
 }
 
