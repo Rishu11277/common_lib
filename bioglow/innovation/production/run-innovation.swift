@@ -429,30 +429,67 @@ func executable(named name: String) -> URL? {
         .first { FileManager.default.isExecutableFile(atPath: $0.path) }
 }
 
+private final class CapturedPipeData {
+    private let lock = NSLock()
+    private var storage = Data()
+
+    func readToEnd(_ handle: FileHandle, group: DispatchGroup) {
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let data = handle.readDataToEndOfFile()
+            self.lock.lock()
+            self.storage = data
+            self.lock.unlock()
+            group.leave()
+        }
+    }
+
+    var data: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+}
+
 @discardableResult
 func run(_ executable: URL, _ arguments: [String], capture: Bool = false) throws -> String {
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
-    // Capture both streams: arduino-cli writes compiler diagnostics to stderr.
-    let output = Pipe()
-    process.standardOutput = output
-    process.standardError = output
+
+    // Keep stdout and stderr in separate pipes. Arduino CLI's compiler
+    // diagnostics are written to stderr, while its library summary is stdout.
+    let stdoutPipe = capture ? Pipe() : nil
+    let stderrPipe = Pipe()
+    process.standardOutput = stdoutPipe
+    process.standardError = stderrPipe
     fflush(stdout)
     try process.run()
 
-    // Drain before waiting so a full pipe cannot block the child process.
-    let data = output.fileHandleForReading.readDataToEndOfFile()
+    let group = DispatchGroup()
+    let stdoutData = CapturedPipeData()
+    let stderrData = CapturedPipeData()
+    if let stdoutPipe {
+        stdoutData.readToEnd(stdoutPipe.fileHandleForReading, group: group)
+    }
+    stderrData.readToEnd(stderrPipe.fileHandleForReading, group: group)
+    group.wait()
     process.waitUntilExit()
-    let result = String(decoding: data, as: UTF8.self)
+
+    let standardOutput = stdoutData.data
+    let standardError = stderrData.data
+    let result = String(decoding: standardOutput, as: UTF8.self)
+    let diagnostic = String(decoding: standardError, as: UTF8.self)
     guard process.terminationStatus == 0 else {
-        let detail = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = [result, diagnostic]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
         let summary = "\(executable.lastPathComponent) \(arguments.first ?? "") exited with status \(process.terminationStatus)."
         throw LaunchError(message: detail.isEmpty ? summary : summary + "\n" + detail)
     }
-    if !capture && !result.isEmpty {
-        fputs(result, stdout)
-        fflush(stdout)
+    if !capture && !diagnostic.isEmpty {
+        FileHandle.standardError.write(standardError)
     }
     return result
 }
