@@ -434,16 +434,27 @@ func run(_ executable: URL, _ arguments: [String], capture: Bool = false) throws
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
-    let output = capture ? Pipe() : nil
+    // Capture both streams: arduino-cli writes compiler diagnostics to stderr.
+    let output = Pipe()
     process.standardOutput = output
+    process.standardError = output
+    fflush(stdout)
     try process.run()
-    // Read captured output while the child is still running.
-    let data = output?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+
+    // Drain before waiting so a full pipe cannot block the child process.
+    let data = output.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    let result = String(decoding: data, as: UTF8.self)
     guard process.terminationStatus == 0 else {
-        throw LaunchError(message: "\(executable.lastPathComponent) \(arguments.first ?? "") exited with status \(process.terminationStatus).")
+        let detail = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let summary = "\(executable.lastPathComponent) \(arguments.first ?? "") exited with status \(process.terminationStatus)."
+        throw LaunchError(message: detail.isEmpty ? summary : summary + "\n" + detail)
     }
-    return String(decoding: data, as: UTF8.self)
+    if !capture && !result.isEmpty {
+        fputs(result, stdout)
+        fflush(stdout)
+    }
+    return result
 }
 
 func hasEntry(_ listing: String, named name: String) -> Bool {
